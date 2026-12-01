@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.35" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StayHub.Bookings.Domain\StayHub.Bookings.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- SQL-скрипти бази з Лаб. 01 вбудовуються в збірку для DatabaseInitializer -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\db\00_create_database.sql;..\..\db\schema.sql;..\..\db\procedures.sql;..\..\db\seed.sql">
+      <LogicalName>StayHub.Bookings.Dal.Scripts.%(Filename)%(Extension)</LogicalName>
+      <Link>Scripts\%(Filename)%(Extension)</Link>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>
