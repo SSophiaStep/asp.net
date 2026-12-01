@@ -1,0 +1,64 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{B0A17EB8-D699-533F-994A-3838820F9632}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{920CA520-6391-5D10-A7E2-87C8285D2D08}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.Domain", "src\StayHub.Bookings.Domain\StayHub.Bookings.Domain.csproj", "{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.Dal", "src\StayHub.Bookings.Dal\StayHub.Bookings.Dal.csproj", "{731418EB-78E8-5D41-BF98-FE57572AE485}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.Bll", "src\StayHub.Bookings.Bll\StayHub.Bookings.Bll.csproj", "{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.Api", "src\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj", "{54FD9055-F40D-51B9-A084-504485CB60BF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.AppHost", "src\StayHub.Bookings.AppHost\StayHub.Bookings.AppHost.csproj", "{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StayHub.Bookings.Tests", "tests\StayHub.Bookings.Tests\StayHub.Bookings.Tests.csproj", "{A23427D7-BE47-5A34-A10F-909974362FF5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358}.Release|Any CPU.Build.0 = Release|Any CPU
+		{731418EB-78E8-5D41-BF98-FE57572AE485}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{731418EB-78E8-5D41-BF98-FE57572AE485}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{731418EB-78E8-5D41-BF98-FE57572AE485}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{731418EB-78E8-5D41-BF98-FE57572AE485}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54FD9055-F40D-51B9-A084-504485CB60BF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54FD9055-F40D-51B9-A084-504485CB60BF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54FD9055-F40D-51B9-A084-504485CB60BF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54FD9055-F40D-51B9-A084-504485CB60BF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A23427D7-BE47-5A34-A10F-909974362FF5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A23427D7-BE47-5A34-A10F-909974362FF5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A23427D7-BE47-5A34-A10F-909974362FF5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A23427D7-BE47-5A34-A10F-909974362FF5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{B1C7DDBE-AEAD-5807-BC7B-40250BEE0358} = {B0A17EB8-D699-533F-994A-3838820F9632}
+		{731418EB-78E8-5D41-BF98-FE57572AE485} = {B0A17EB8-D699-533F-994A-3838820F9632}
+		{CAC1D371-EDA9-58E6-9CE2-6E08F162CE3F} = {B0A17EB8-D699-533F-994A-3838820F9632}
+		{54FD9055-F40D-51B9-A084-504485CB60BF} = {B0A17EB8-D699-533F-994A-3838820F9632}
+		{B2DEB0A7-3A4D-588E-A1B3-0156D68E61D5} = {B0A17EB8-D699-533F-994A-3838820F9632}
+		{A23427D7-BE47-5A34-A10F-909974362FF5} = {920CA520-6391-5D10-A7E2-87C8285D2D08}
+	EndGlobalSection
+EndGlobal
