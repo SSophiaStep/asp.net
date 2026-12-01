@@ -1,0 +1,73 @@
+digraph Booking {
+  graph [rankdir=LR, bgcolor="white", fontname="Helvetica", label="StayHub_Booking — Проєкт №1 (SQL Server + ADO.NET/Dapper)", labelloc=t, fontsize=18, nodesep=0.6, ranksep=1.1];
+  node  [shape=plain, fontname="Helvetica", fontsize=11];
+  edge  [fontname="Helvetica", fontsize=10, color="#444444"];
+
+  Guests [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Guests</b></font></td></tr>
+    <tr><td align="left" port="id">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left">Email NVARCHAR(256) UNIQUE, CHECK</td></tr>
+    <tr><td align="left">FullName NVARCHAR(200) CHECK</td></tr>
+    <tr><td align="left">Phone NVARCHAR(30) NULL</td></tr>
+    <tr><td align="left">Country CHAR(2) DEFAULT 'UA'</td></tr>
+    <tr><td align="left"><i>CreatedAt/By, UpdatedAt/By, IsDeleted, RowVersion</i></td></tr></table>>];
+
+  Bookings [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Bookings</b> (агрегат)</font></td></tr>
+    <tr><td align="left" port="id">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left">BookingNumber NVARCHAR(20) UNIQUE</td></tr>
+    <tr><td align="left" port="guest">🔗 GuestId → Guests.Id</td></tr>
+    <tr><td align="left">CheckInDate, CheckOutDate DATE (CHECK out &gt; in)</td></tr>
+    <tr><td align="left">Status NVARCHAR(20) DEFAULT 'Pending' CHECK</td></tr>
+    <tr><td align="left">TotalAmount DECIMAL(12,2) CHECK ≥ 0</td></tr>
+    <tr><td align="left">Currency CHAR(3) DEFAULT 'UAH'</td></tr>
+    <tr><td align="left"><i>CreatedAt/By, UpdatedAt/By, IsDeleted, RowVersion</i></td></tr></table>>];
+
+  BookingDetails [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>BookingDetails</b></font></td></tr>
+    <tr><td align="left" port="id">🔑🔗 BookingId → Bookings.Id</td></tr>
+    <tr><td align="left">AdultsCount, ChildrenCount TINYINT CHECK</td></tr>
+    <tr><td align="left">EstimatedArrivalTime TIME NULL</td></tr>
+    <tr><td align="left">ContactPhone, SpecialRequests</td></tr></table>>];
+
+  BookingRooms [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>BookingRooms</b> (M:N)</font></td></tr>
+    <tr><td align="left" port="b">🔑🔗 BookingId → Bookings.Id</td></tr>
+    <tr><td align="left" port="r">🔑🔗 RoomId → Rooms.Id</td></tr>
+    <tr><td align="left" bgcolor="#fef3c7">HotelName, RoomNumber, RoomTypeName — знімок</td></tr>
+    <tr><td align="left" bgcolor="#fef3c7">PricePerNight DECIMAL — знімок</td></tr>
+    <tr><td align="left">Nights SMALLINT CHECK &gt; 0, Discount DEFAULT 0</td></tr>
+    <tr><td align="left">LineTotal (computed, PERSISTED)</td></tr></table>>];
+
+  Rooms [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#2563eb"><font color="white"><b>Rooms</b> (копія Каталогу)</font></td></tr>
+    <tr><td align="left" port="id">🔑 Id BIGINT (= Catalog.Rooms.Id)</td></tr>
+    <tr><td align="left" bgcolor="#dbeafe">HotelId — логічне посилання, без FK</td></tr>
+    <tr><td align="left" bgcolor="#dbeafe">HotelName, RoomNumber, RoomTypeName</td></tr>
+    <tr><td align="left" bgcolor="#dbeafe">Capacity, PricePerNight CHECK &gt; 0</td></tr>
+    <tr><td align="left">IsActive, SyncedAt; UNIQUE(HotelId, RoomNumber)</td></tr></table>>];
+
+  History [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>BookingStatusHistory</b></font></td></tr>
+    <tr><td align="left">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left" port="b">🔗 BookingId → Bookings.Id</td></tr>
+    <tr><td align="left">OldStatus, NewStatus, ChangedAt, ChangedBy, Reason</td></tr></table>>];
+
+  Payments [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Payments</b></font></td></tr>
+    <tr><td align="left">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left" port="b">🔗 BookingId → Bookings.Id</td></tr>
+    <tr><td align="left">Amount DECIMAL CHECK &gt; 0, Method CHECK</td></tr>
+    <tr><td align="left">ExternalTransactionId UNIQUE (filtered)</td></tr></table>>];
+
+  Catalog [shape=box, style="dashed,rounded", color="#2563eb", fontcolor="#2563eb", label="StayHub_Catalog\n(інша БД)"];
+
+  Guests:id -> Bookings:guest [label="1 : N", arrowhead=crow];
+  Bookings:id -> BookingDetails:id [label="1 : 1  CASCADE", arrowhead=tee];
+  Bookings:id -> BookingRooms:b [label="1 : N  CASCADE", arrowhead=crow];
+  Rooms:id -> BookingRooms:r [label="1 : N", arrowhead=crow];
+  Bookings:id -> History:b [label="1 : N  CASCADE", arrowhead=crow];
+  Bookings:id -> Payments:b [label="1 : N  NO ACTION", arrowhead=crow];
+  Catalog -> Rooms:id [style=dashed, color="#2563eb", label="події, без FK", fontcolor="#2563eb"];
+  { rank=same; Bookings; Rooms; }
+}

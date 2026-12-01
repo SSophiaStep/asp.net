@@ -1,0 +1,26 @@
+{
+  "_id": {
+    "$oid": "6750e0000000000000000002"
+  },
+  "discussionId": {
+    "$oid": "6750d0000000000000000001"
+  },
+  "author": {
+    "guestId": 0,
+    "displayName": "Адміністрація готелю"
+  },
+  "isStaff": true,
+  "text": "Так, закритий паркінг на 20 місць, 150 грн/доба. Бронювати не потрібно.",
+  "replyTo": {
+    "$oid": "6750e0000000000000000001"
+  },
+  "attachments": [
+    {
+      "url": "discussions/d1/parking-map.png",
+      "type": "image/png"
+    }
+  ],
+  "createdAt": {
+    "$date": "2026-11-07T13:00:00Z"
+  }
+}
