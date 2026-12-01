@@ -45,6 +45,7 @@ BEGIN
         THROW 50014, N'Email is required', 1;
 
     SET @Email = LOWER(LTRIM(RTRIM(@Email)));
+    SET @GuestId = NULL;   -- OUTPUT-параметр може прийти із значенням від попереднього виклику
 
     BEGIN TRY
         BEGIN TRANSACTION;
@@ -108,7 +109,7 @@ BEGIN
     SET XACT_ABORT ON;
 
     DECLARE @Nights INT = DATEDIFF(DAY, @CheckInDate, @CheckOutDate);
-    DECLARE @Msg NVARCHAR(2048);
+    SET @BookingId = NULL;
 
     IF @CheckInDate IS NULL OR @CheckOutDate IS NULL OR @Nights <= 0
         THROW 50007, N'Check-out date must be later than check-in date', 1;
@@ -331,6 +332,7 @@ BEGIN
     SET XACT_ABORT ON;
 
     DECLARE @Msg NVARCHAR(2048);
+    SET @PaymentId = NULL;
 
     IF @Amount IS NULL OR @Amount <= 0
         THROW 50014, N'Amount must be positive', 1;
