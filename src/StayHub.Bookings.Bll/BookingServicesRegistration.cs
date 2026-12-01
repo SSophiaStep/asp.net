@@ -1,0 +1,40 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using StayHub.Bookings.Bll.Abstractions;
+using StayHub.Bookings.Bll.Mapping;
+using StayHub.Bookings.Bll.Services;
+using StayHub.Bookings.Dal;
+using StayHub.Bookings.Dal.Abstractions;
+using StayHub.Bookings.Dal.Infrastructure;
+
+namespace StayHub.Bookings.Bll;
+
+public static class BookingServicesRegistration
+{
+    /// <summary>
+    /// Реєструє BLL і DAL. Unit of Work — Scoped: один екземпляр і одне з'єднання на HTTP-запит;
+    /// DI-контейнер викликає DisposeAsync наприкінці запиту (з'єднання повертається в пул).
+    /// </summary>
+    public static IServiceCollection AddBookingServices(this IServiceCollection services, string connectionString,
+        string? autoMapperLicenseKey)
+    {
+        services.AddScoped<IUnitOfWork>(_ => new UnitOfWork(connectionString));
+
+        services.AddScoped<IGuestService, GuestService>();
+        services.AddScoped<IRoomService, RoomService>();
+        services.AddScoped<IBookingService, BookingService>();
+        services.AddScoped<IPaymentService, PaymentService>();
+
+        services.AddAutoMapper(cfg =>
+        {
+            cfg.LicenseKey = autoMapperLicenseKey;
+            cfg.AddProfile<BookingProfile>();
+        });
+
+        return services;
+    }
+
+    /// <summary>Розгорнути БД скриптами Лаб. 01 (схема, процедури, seed) — для порожньої БД у контейнері Aspire.</summary>
+    public static Task InitializeBookingDatabaseAsync(string connectionString, ILogger logger, CancellationToken ct = default)
+        => DatabaseInitializer.InitializeAsync(connectionString, logger, ct);
+}
