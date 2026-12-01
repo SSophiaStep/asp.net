@@ -7,6 +7,13 @@
    ===================================================================== */
 USE StayHub_Booking;
 GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;   -- потрібно для фільтрованих індексів і обчислюваних колонок
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 GO

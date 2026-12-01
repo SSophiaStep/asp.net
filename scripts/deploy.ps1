@@ -16,7 +16,7 @@ function Invoke-Sql([string]$File, [switch]$NoAbort) {
     Write-Host ">> sqlcmd $File" -ForegroundColor Cyan
     $sqlArgs = [System.Collections.Generic.List[string]]::new()
     $sqlArgs.AddRange([string[]]@("exec", "stayhub-sqlserver", "/opt/mssql-tools18/bin/sqlcmd",
-        "-S", "localhost", "-U", "sa", "-P", $SaPassword, "-C", "-f", "65001", "-i", "/workspace/$File"))
+        "-S", "localhost", "-U", "sa", "-P", $SaPassword, "-C", "-I", "-f", "65001", "-i", "/workspace/$File"))
     if (-not $NoAbort) { $sqlArgs.Add("-b") }   # тести навмисно викликають помилки, тому для них без -b
     & docker $sqlArgs.ToArray()
     if ($LASTEXITCODE -ne 0 -and -not $NoAbort) { throw "Failed: $File" }

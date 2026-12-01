@@ -9,7 +9,7 @@ set -euo pipefail
 SA_PASSWORD="${MSSQL_SA_PASSWORD:-StayHub_Dev_Passw0rd!}"
 
 sql()   { echo ">> sqlcmd $1";  docker exec stayhub-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -b -f 65001 -i "/workspace/$1"; }
-sqlt()  { echo ">> sqlcmd $1";  docker exec stayhub-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -f 65001 -i "/workspace/$1"; }  # тести: без -b
+sqlt()  { echo ">> sqlcmd $1";  docker exec stayhub-sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA_PASSWORD" -C -I -f 65001 -i "/workspace/$1"; }  # тести: без -b
 mongo() { echo ">> mongosh $1"; docker exec stayhub-mongodb mongosh --quiet "mongodb://localhost:27017" "/workspace/$1"; }
 
 sql Project1.Booking.Db/00_create_database.sql
