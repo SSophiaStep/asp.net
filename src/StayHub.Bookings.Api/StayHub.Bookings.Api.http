@@ -1,0 +1,28 @@
+@api = http://localhost:5080
+
+### Список номерів
+GET {{api}}/api/rooms
+
+### Вільні номери
+GET {{api}}/api/rooms/available?checkIn=2027-03-01&checkOut=2027-03-04&guests=2
+
+### Створити бронювання для нового гостя (O'Brien — перевірка спецсимволів)
+POST {{api}}/api/bookings
+Content-Type: application/json
+
+{
+  "guest": { "email": "sean.obrien@example.com", "fullName": "Sean O'Brien", "country": "IE" },
+  "checkInDate": "2027-03-01",
+  "checkOutDate": "2027-03-04",
+  "roomIds": [302],
+  "adultsCount": 2
+}
+
+### Отримати бронювання
+GET {{api}}/api/bookings/1
+
+### Неіснуючий Id -> 404
+GET {{api}}/api/bookings/999999
+
+### Підтвердити вже підтверджене/оплачене -> 409
+POST {{api}}/api/bookings/1/confirm
