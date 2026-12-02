@@ -7,7 +7,6 @@ namespace StayHub.Catalog.Api.Controllers;
 /// <summary>Довідник зручностей і LINQ-запити «багато до багатьох».</summary>
 [ApiController]
 [Route("api/amenities")]
-[Produces("application/json")]
 public class AmenitiesController(IAmenityService amenities) : ControllerBase
 {
     /// <summary>Довідник (статичний сідінг HasData).</summary>

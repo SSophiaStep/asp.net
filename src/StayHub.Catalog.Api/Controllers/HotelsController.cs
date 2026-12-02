@@ -9,7 +9,6 @@ namespace StayHub.Catalog.Api.Controllers;
 /// <summary>Готелі. Контролер тонкий: валідація вхідних даних, виклик сервісу, HTTP-статус.</summary>
 [ApiController]
 [Route("api/hotels")]
-[Produces("application/json")]
 public class HotelsController(IHotelService hotels) : ControllerBase
 {
     /// <summary>

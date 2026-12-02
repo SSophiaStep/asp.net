@@ -8,7 +8,6 @@ namespace StayHub.Catalog.Api.Controllers;
 
 /// <summary>Типи номерів, ціни, номери та зручності (M:N).</summary>
 [ApiController]
-[Produces("application/json")]
 public class RoomTypesController(IRoomTypeService roomTypes) : ControllerBase
 {
     /// <summary>
