@@ -97,7 +97,8 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(m => m
                 .AddMeter(builder.Environment.ApplicationName)                    // власні метрики (Gateway)
-                .AddMeter("StayHub.*")                                            // метрики кешу (Лаб. 06) та інші власні
+                .AddMeter("StayHub.Catalog.Cache", "StayHub.Aggregator.Cache")    // Лаб. 06: cache.hits / cache.misses
+                .AddMeter("StayHub.*")                                            // інші власні метрики платформи
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
