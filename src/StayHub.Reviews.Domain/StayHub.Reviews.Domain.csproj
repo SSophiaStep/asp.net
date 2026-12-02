@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain (Core): жодних посилань на інші шари. Лише типи BSON (ObjectId), без драйвера доступу до БД. -->
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Bson" Version="3.*" />
+  </ItemGroup>
+</Project>
