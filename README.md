@@ -6,271 +6,290 @@
 |---|---|---|---|
 | 01 | Проєктування баз даних для мікросервісної архітектури (3 БД: Booking, Catalog, Reviews) | `lab-01` | [docs/lab-01/README.md](docs/lab-01/README.md) |
 | 02 | Booking API: тришарова архітектура на ADO.NET та Dapper + .NET Aspire | `lab-02` | [docs/lab-02/README.md](docs/lab-02/README.md) |
-| 03 | **Catalog API: тришарова архітектура на EF Core (Code-First)** | `lab-03` | цей файл (нижче) |
+| 03 | Catalog API: тришарова архітектура на EF Core (Code-First) | `lab-03` | [docs/lab-03/README.md](docs/lab-03/README.md) |
+| 04 | **Reviews API: Clean Architecture + CQRS (MediatR) + MongoDB** | `lab-04` | цей файл (нижче) |
 
 ---
 
-# Лаб. 03 — StayHub.Catalog: EF Core Code-First
+# Лаб. 04 — StayHub.Reviews: Clean Architecture, CQRS, MongoDB
 
-**Практичне заняття № 03.** ASP.NET. Тришарова архітектура на базі Entity Framework Core.
+**Практичне заняття № 04.** ASP.NET. Clean Architecture з MongoDB.
 
-Мікросервіс **«Каталог готелів»** побудовано на реляційній базі Проєкту №2 з Лаб. 01. Схему тепер генерують **міграції EF Core** з моделей і Fluent API.
+Мікросервіс **«Відгуки та обговорення»** працює з документною базою Проєкту №3 з Лаб. 01 (`StayHub_Reviews`). Структура документів і назви індексів ті самі, що й у скриптах `database/reviews/` Лаб. 01, тож API відкриває вже наповнену базу без міграцій.
 
 Що в ньому є:
-- Async Generic Repository і три специфічні репозиторії: **eager**, **explicit** і **LINQ для M:N**;
-- Unit of Work;
-- DTO + AutoMapper;
-- Specification pattern (Ardalis.Specification);
-- пагінація, фільтрація й сортування на рівні SQL;
-- DataAnnotations + FluentValidation;
-- ProblemDetails;
-- Serilog.
+- чотири шари Clean Architecture з правилом залежностей «тільки всередину» (перевіряється тестами);
+- багатий доменний шар: сутності з інваріантами, Value Objects (`Author`, `Rating`, `StayPeriod`, `MessagePreview`), доменні винятки;
+- CQRS на MediatR: окремі Commands/Queries та їхні Handlers;
+- Pipeline Behaviors: Logging → UnhandledException → **Validation** → Performance;
+- FluentValidation, зокрема асинхронні правила з запитом до БД;
+- MongoDB.Driver: явний `BsonClassMap`, власні серіалізатори, embedded-документи, Aggregation Pipeline;
+- оптимістична конкурентність через поле `version` + ETag/If-Match (409 Conflict);
+- offset- і cursor-пагінація, повнотекстовий пошук (`$text`);
+- створення індексів і сідінг через `IHostedService`, health check, ProblemDetails, Serilog;
+- MongoDB у .NET Aspire разом із сервісами Лаб. 02–03.
 
 ## Зміст
 
 1. [Як запустити](#1-як-запустити)
-2. [Міграції](#2-міграції)
-3. [Схема рішення](#3-схема-рішення)
-4. [Модель і Fluent API](#4-модель-і-fluent-api)
-5. [DAL: репозиторії, Unit of Work, специфікації](#5-dal-репозиторії-unit-of-work-специфікації)
-6. [BLL, валідація, обробка помилок, логування](#6-bll-валідація-обробка-помилок-логування)
-7. [API й приклади запитів](#7-api-й-приклади-запитів)
-8. [Тести й самоперевірка](#8-тести-й-самоперевірка)
+2. [Шари й залежності](#2-шари-й-залежності)
+3. [Domain](#3-domain)
+4. [Application: CQRS і Pipeline Behaviors](#4-application-cqrs-і-pipeline-behaviors)
+5. [Infrastructure: MongoDB](#5-infrastructure-mongodb)
+6. [Web API й приклади запитів](#6-web-api-й-приклади-запитів)
+7. [Тести й самоперевірка](#7-тести-й-самоперевірка)
 
 ---
 
 ## 1. Як запустити
 
-Потрібно: .NET SDK 8, Docker Desktop, інструмент `dotnet-ef`.
+**Варіант А — .NET Aspire (усе однією командою).** Потрібен запущений Docker Desktop.
 
 ```powershell
-dotnet tool install --global dotnet-ef --version 8.*      # один раз
-
-git checkout lab-03
-dotnet build
-dotnet run --project src/StayHub.Bookings.AppHost         # Aspire: SQL Server + booking-api + catalog-api
+dotnet run --project src/StayHub.Bookings.AppHost
 ```
 
-У Aspire Dashboard з'являться ресурси `sql`, `BookingDb`, `CatalogDb`, `booking-api` і `catalog-api`. Відкрийте URL **catalog-api** і додайте `/swagger`.
+AppHost піднімає SQL Server і **MongoDB** (контейнери з volume), а також `booking-api`, `catalog-api` і `reviews-api`. `reviews-api` чекає на готовність бази (`WaitFor`), потім створює індекси й заливає тестові дані. Рядок підключення Aspire передає як `ConnectionStrings__ReviewsDb`, і він має пріоритет над секцією `MongoDb`.
 
-Під час старту `catalog-api` виконує `Database.MigrateAsync()`, а потім **програмний сідінг** (`DbInitializer`). Обидва кроки ідемпотентні.
-
-**Без Aspire** (SQL Server з `docker compose` Лаб. 01 на `localhost:1433`):
+**Варіант Б — окремо, з локальною MongoDB.**
 
 ```powershell
-docker compose up -d sqlserver
-dotnet run --project src/StayHub.Catalog.Api              # http://localhost:5090/swagger
+docker run -d --name stayhub-mongo -p 27017:27017 mongo:7     # або встановлена MongoDB
+dotnet run --project src/StayHub.Reviews.WebApi
 ```
 
-**Конфігурація** (`src/StayHub.Catalog.Api/appsettings.json` або змінні оточення):
+Swagger: http://localhost:5100/swagger, health check: http://localhost:5100/health.
 
-| Ключ | Змінна оточення | За замовчуванням | Призначення |
-|---|---|---|---|
-| `ConnectionStrings:CatalogDb` | `ConnectionStrings__CatalogDb` | `localhost,1433 / StayHub_CatalogEf` | рядок підключення (Aspire передає автоматично) |
-| `Database:MigrateOnStartup` | `Database__MigrateOnStartup` | `true` | застосувати міграції під час старту |
-| `Database:Seed` | `Database__Seed` | `true` | програмний сідінг; у `Production` вимикається завжди |
-| `AutoMapper:LicenseKey` | `AutoMapper__LicenseKey` | порожньо | ключ Community-ліцензії AutoMapper 15+ |
-| `Serilog:MinimumLevel` | `Serilog__MinimumLevel__Default` | `Information` | рівні логування |
+Якщо база вже наповнена скриптами Лаб. 01 (`database/reviews/*.js`), API її використає: сідінг перевіряє наявність даних і нічого не дублює.
 
-## 2. Міграції
+Налаштування (`appsettings.json`, секція `MongoDb`):
 
-Міграції лежать у `src/StayHub.Catalog.Dal/Migrations`, а згенерований SQL-скрипт — у `src/StayHub.Catalog.Dal/Migrations/Sql/InitialCreate.sql`.
-
-`DbContext` знаходиться в `StayHub.Catalog.Dal`, рядок підключення — у `StayHub.Catalog.Api`. Для `dotnet ef` є також `DesignTimeDbContextFactory`.
-
-```powershell
-# створити міграцію
-dotnet ef migrations add InitialCreate --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api
-
-# застосувати до бази (або просто запустити API — MigrateAsync під час старту)
-dotnet ef database update --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api
-
-# згенерувати SQL-скрипт для перегляду/ручного виконання (ідемпотентний)
-dotnet ef migrations script --idempotent --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api `
-    -o src/StayHub.Catalog.Dal/Migrations/Sql/InitialCreate.sql
-```
-
-**Сідінг у двох режимах:**
-
-| Режим | Де | Що |
+| Ключ | Значення за замовчуванням | Призначення |
 |---|---|---|
-| модельний (статичний) | `AmenityConfiguration` → `HasData` | довідник 8 зручностей з фіксованими Id; потрапляє в міграцію |
-| програмний | `DbInitializer.SeedAsync` після `MigrateAsync()` | 12 готелів, деталі, типи номерів, номери, зв'язки зі зручностями. Перевіряє `Hotels.Any()`, тому повторний запуск не дублює дані. Порядок вставки дотримується FK (довідник → готелі → залежні записи) |
+| `ConnectionString` | `mongodb://localhost:27017/?maxPoolSize=50&serverSelectionTimeoutMS=5000` | пул з'єднань і таймаут вибору сервера |
+| `DatabaseName` | `StayHub_Reviews` | база Проєкту №3 |
+| `InitializeOnStartup` | `true` | створювати індекси під час старту |
+| `Seed` | `true` | заливати тестові дані (у `Production` сідінг вимкнено) |
 
-## 3. Схема рішення
+Є файли `appsettings.Development.json`, `appsettings.Staging.json`, `appsettings.Production.json`.
 
-```
-StayHub.sln
-├── src/
-│   ├── StayHub.Catalog.Domain   сутності з бізнес-правилами (Hotel, HotelDetail, RoomType, Room, Amenity,
-│   │                            RoomTypeAmenity), доменні винятки — без залежності від EF Core
-│   ├── StayHub.Catalog.Dal      CatalogDbContext, IEntityTypeConfiguration<T>, Migrations, GenericRepository<T>,
-│   │                            HotelRepository (eager), RoomTypeRepository (explicit),
-│   │                            RoomTypeAmenityRepository (LINQ M:N), UnitOfWork, DbInitializer
-│   ├── StayHub.Catalog.Bll      сервіси, DTO, AutoMapper-профіль, валідатори FluentValidation, специфікації
-│   ├── StayHub.Catalog.Api      контролери, глобальний обробник ProblemDetails, Serilog, Swagger
-│   ├── StayHub.Bookings.*       мікросервіс Booking з Лаб. 02
-│   └── StayHub.Bookings.AppHost Aspire: SQL Server + booking-api + catalog-api
-└── tests/
-    ├── StayHub.Catalog.Tests    domain, repository/specification (InMemory), service, API (WebApplicationFactory)
-    └── StayHub.Bookings.Tests
-```
-
-Залежності спрямовані в один бік: **Api → Bll → Dal → Domain**. Контролери не звертаються до `DbContext`, сервіси працюють з EF лише через репозиторії й Unit of Work.
-
-## 4. Модель і Fluent API
+## 2. Шари й залежності
 
 ```
-Hotels 1 ──── 1 HotelDetails          (PK = FK HotelId, CASCADE)
-Hotels 1 ──── N RoomTypes             (FK HotelId, RESTRICT; UNIQUE(HotelId, Name))
-RoomTypes 1 ── N Rooms                (FK RoomTypeId, RESTRICT; UNIQUE(RoomTypeId, RoomNumber))
-RoomTypes N ── M Amenities  через RoomTypeAmenities (PK (RoomTypeId, AmenityId) + AddedAt, IsComplimentary, ExtraCharge)
+src/
+├── StayHub.Reviews.Domain          ← нічого не знає про інші шари (лише MongoDB.Bson для ObjectId)
+├── StayHub.Reviews.Application     ← Domain;  MediatR, FluentValidation, AutoMapper
+├── StayHub.Reviews.Infrastructure  ← Application, Domain;  MongoDB.Driver
+└── StayHub.Reviews.WebApi          ← Application, Infrastructure (тільки для DI у Program.cs)
+tests/
+└── StayHub.Reviews.Tests
 ```
 
-- Кожна сутність має окремий клас `IEntityTypeConfiguration<T>` у `Dal/Configurations`. Усі вони підключаються централізовано: `ApplyConfigurationsFromAssembly` в `OnModelCreating`.
-- Задано ключі, `HasMaxLength`, `decimal(18,2)` / `decimal(9,6)`, `datetime2(3)`, `time(0)`, `rowversion` (`IsRowVersion`) і `HasDefaultValueSql("SYSUTCDATETIME()")`.
-- **CHECK-обмеження:** `CK_RoomTypes_Price` (`BasePrice > 0`), `CK_Hotels_StarRating`, `CK_RoomTypeAmenities_Charge`, `CK_RoomTypes_BedType`, координати тощо.
-- **Унікальні індекси:** `Hotels.Slug`, `Amenities.Code`, `(HotelId, Name)`, `(RoomTypeId, RoomNumber)`.
-- **Індекси під запити:** `IX_Hotels_City_Stars`, `IX_RoomTypes_Price_Capacity`, `IX_RoomTypeAmenities_Amenity_AddedAt`, а також фільтрований `IX_Rooms_Active`.
-- **Бізнес-правила реалізовано методами сутностей, а не відкритими setter-ами** (як `CatalogItem` в eShop). Ціна передається в конструктор і змінюється лише через `RoomType.ChangePrice()` з перевіркою `> 0`. Інші методи: `Hotel.AddRoomType()` (унікальна назва), `RoomType.AddRoom()`, `RoomType.AddAmenity()` (правило «безкоштовна — без доплати») і `Room.Deactivate()`.
-- **M:N через явну проміжну сутність** `RoomTypeAmenity` з власними полями. Автоматичне M:N EF Core не дозволило б зберігати `AddedAt` та ціну зручності.
+```mermaid
+flowchart LR
+    WebApi --> Application
+    WebApi -. DI .-> Infrastructure
+    Infrastructure --> Application
+    Infrastructure --> Domain
+    Application --> Domain
+```
 
-## 5. DAL: репозиторії, Unit of Work, специфікації
+- **Domain** визначає інтерфейси репозиторіїв (`IReviewRepository`, `IDiscussionRepository`, `IMessageRepository`).
+- **Application** визначає інтерфейси читання (`IReviewQueries`, `IDiscussionQueries`): запити повертають DTO одразу з проєкції БД.
+- **Infrastructure** реалізує ці інтерфейси на MongoDB.Driver.
+- **WebApi** знає лише `ISender` (MediatR). Контролери не звертаються ні до репозиторіїв, ні до MongoDB.
 
-| Репозиторій | Спосіб завантаження | Метод | SQL |
-|---|---|---|---|
-| `GenericRepository<T>` | — | `GetByIdAsync`, `GetAllAsync`, `AddAsync`, `Update`, `Delete`, `SaveChangesAsync`, `ListAsync(spec)`, `CountAsync(spec)` | — |
-| `HotelRepository` | **Eager Loading** | `GetWithDetailsAsync`: `Include(Detail)`, `Include(RoomTypes).ThenInclude(Rooms)`, `…ThenInclude(RoomTypeAmenities).ThenInclude(Amenity)` | **1 запит** (JOIN, SingleQuery) |
-| `RoomTypeRepository` | **Explicit Loading** | `GetWithAmenitiesAsync`: тип номера, а потім `Entry().Collection(RoomTypeAmenities).Query().Include(Amenity).LoadAsync()` | **2 запити** |
-| `RoomTypeAmenityRepository` | **LINQ to Entities (M:N)** | `GetRecentlyAddedAsync(code, since)` фільтрує й сортує за `AddedAt` проміжної сутності; `GetUsageAsync` робить GROUP BY | 1 запит |
+Тести `Domain_project_has_no_references_to_other_layers` і `Application_does_not_reference_Infrastructure_or_MongoDB_Driver` перевіряють, що правило залежностей не порушене.
 
-**Unit of Work** об'єднує всі репозиторії над **одним** `CatalogDbContext` (Scoped). Репозиторії лише змінюють стан у контексті, а `SaveChangesAsync()` викликається **один раз** наприкінці бізнес-операції, тож EF Core зберігає все в одній транзакції. `DbUpdateConcurrencyException` і порушення UNIQUE / FK / CHECK перетворюються на `ConflictException` (409).
+## 3. Domain
 
-**Specification pattern** (`Ardalis.Specification`, папка `Bll/Specifications`):
-- `HotelsFilterSpec`: пошук, місто, мін. зірковість, мін. рейтинг, публікація; сортування `name|stars|rating|city|created` × `asc|desc`; `Skip/Take`;
-- `RoomTypesFilterSpec` — **друга специфікація з іншими критеріями** (ціна, місткість, `amenity` через `RoomTypeAmenities.Any(...)`, `Include(Hotel)`). Вона працює через **той самий** `GenericRepository.ListAsync(spec)` → `WithSpecification()` без змін у репозиторії.
-- `totalCount` рахує `CountAsync(spec)`, тобто ті самі критерії без сортування й пагінації (`SELECT COUNT(*)`).
-
-**Пагінація, фільтрація, сортування виконуються в SQL:** `WHERE … ORDER BY … OFFSET @p ROWS FETCH NEXT @n ROWS ONLY` до `ToListAsync()`. Повні таблиці в пам'ять не завантажуються.
-
-- Контракт запиту: `page` (з 1), `pageSize` (20 за замовчуванням, максимум 100), фільтри, `sortBy`, `sortDir`.
-- Контракт відповіді: `items`, `totalCount`, `page`, `pageSize`, `totalPages`, `hasNext`, `hasPrevious`.
-- Ті самі метадані дублюються в заголовках `X-Total-Count`, `X-Page`, `X-Page-Size`, `X-Total-Pages`.
-
-## 6. BLL, валідація, обробка помилок, логування
-
-**Сервіси:** `IHotelService`, `IRoomTypeService`, `IAmenityService`.
-- Правила самої сутності (ціна > 0, дубль назви, повторна деактивація) перевіряє **сутність** і кидає `DomainException`.
-- Правила, що потребують інших даних з БД (унікальність slug, номер кімнати в межах готелю, існування готелю чи зручності), перевіряє **сервіс**.
-
-**Валідація без дублювання правил:**
-- **DataAnnotations** на DTO для простих правил (`Required`, `StringLength`, `Range`). `[ApiController]` відхиляє такий запит до виклику дії.
-- **FluentValidation** (`Bll/Validators`) для складних правил: формат slug, ціна > 0 з точністю 2 знаки, допустимі `BedType` і поля сортування, координати разом, `MaxPrice ≥ MinPrice`, правило доплати.
-- Валідатори зареєстровано через `AddValidatorsFromAssemblyContaining` і **викликано явно** в контролерах. Застарілий `FluentValidation.AspNetCore` не використовується.
-- Обидва рівні повертають **400 `ValidationProblemDetails`** з переліком помилок по полях.
-
-**ProblemDetails:** один глобальний `CatalogExceptionHandler` (`IExceptionHandler` + `AddProblemDetails`).
-
-| Виняток | HTTP |
+| Тип | Що містить |
 |---|---|
-| `EntityNotFoundException` | 404 |
-| `ValidationException` | 400 |
-| `ConflictException`, `DomainException` | 409 |
-| інше | 500 |
+| `BaseEntity` | `Id` (ObjectId), `CreatedAt`, `UpdatedAt`, `Version` для оптимістичної конкурентності |
+| `Review` (агрегат) | готель, бронювання, `StayPeriod`, `Author`, `Rating`, текст, тип поїздки, підоцінки, фото, **вбудовані коментарі**, статус `pending/published/hidden`, лічильник «корисно» |
+| `Discussion` (агрегат) | тема, автор, теги, статус `open/closed`, лічильник повідомлень і **прев'ю 3 останніх повідомлень** (Extended Reference) |
+| `Message` | окрема колекція, бо повідомлень може бути необмежено багато (Referencing) |
+| Value Objects | `Author(GuestId, DisplayName, Country)`, `Rating(1..5)`, `StayPeriod(CheckIn, CheckOut, Nights)`, `MessagePreview` — рівність за значенням |
+| Винятки | `DomainException` → 400, `NotFoundException` → 404, `ConflictException` → 409 |
 
-Технічні деталі видно лише в Development. Кожен виняток логується **один раз** — в обробнику. Вбудований запис `ExceptionHandlerMiddleware` вимкнено в `Serilog:MinimumLevel:Override`, щоб уникнути дубля.
+Інваріанти живуть усередині сутностей, тож БД для їхньої перевірки не потрібна:
+- `new Rating(10)` → `DomainException`;
+- відгук із `bookingId` має містити період проживання;
+- до прихованого відгуку не можна додати коментар;
+- у закрите обговорення не можна написати повідомлення;
+- підоцінки мають бути в межах 1..5;
+- теги нормалізуються.
 
-**Serilog** (`Serilog.AspNetCore`):
-- структуровані властивості `CorrelationId` (заголовок `X-Correlation-ID`), `RequestPath`, `UserId`, `Service`;
-- sinks: **console** і **file** (`logs/catalog-*.log`, JSON-властивості);
-- рівні задаються в `appsettings.json` → `Serilog:MinimumLevel`;
-- SQL-команди EF Core (`Microsoft.EntityFrameworkCore.Database.Command`) пишуться на рівні `Information`, тому в лозі видно, що eager виконує 1 запит, а explicit — 2.
+Колекції змінюються тільки через методи (`AddComment`, `RegisterMessage`…), а назовні віддаються як `IReadOnlyCollection`.
 
-## 7. API й приклади запитів
+## 4. Application: CQRS і Pipeline Behaviors
 
-| Метод і шлях | Опис | Статуси |
-|---|---|---|
-| `GET /api/hotels?page=&pageSize=&search=&city=&minStars=&minRating=&publishedOnly=&sortBy=&sortDir=` | список (специфікація 1) | 200, 400 |
-| `GET /api/hotels/{id}` | картка готелю (**eager**) | 200, 404 |
-| `POST /api/hotels` | створити | **201** + Location, 400, **409** (slug) |
-| `PUT /api/hotels/{id}` | оновити | 200, 400, 404, 409 |
-| `POST /api/hotels/{id}/publish` · `/unpublish` | публікація | **204**, 404 |
-| `DELETE /api/hotels/{id}` | видалити (без типів номерів) | 204, 404, 409 |
-| `GET /api/room-types?hotelId=&city=&minPrice=&maxPrice=&guests=&amenity=&sortBy=&sortDir=&page=&pageSize=` | пошук (специфікація 2) | 200, 400 |
-| `GET /api/room-types/{id}` | тип номера зі зручностями (**explicit**) | 200, 404 |
-| `POST /api/hotels/{hotelId}/room-types` | додати тип номера | 201, 400, 404, 409 |
-| `PUT /api/room-types/{id}/price` | **змінити ціну** | 200, 400, 404 |
-| `POST /api/room-types/{id}/amenities` · `DELETE …/amenities/{amenityId}` | M:N | 200 / 204, 400, 404, 409 |
-| `POST /api/room-types/{id}/rooms` | додати номер | 201, 404, 409 |
-| `POST /api/room-types/{id}/rooms/{roomId}/deactivate` · `/activate` | стан номера | 204, 404, 409 |
-| `GET /api/amenities` · `/usage` · `/{code}/recent-room-types?since=` | довідник, LINQ M:N | 200, 404 |
+| Commands (зміна стану) | Queries (читання) |
+|---|---|
+| `CreateReview`, `UpdateReview`, `DeleteReview` | `GetReviewById`, `GetReviewsList` (offset), `GetReviewsFeed` (cursor) |
+| `AddComment`, `RemoveComment`, `ModerateReview`, `MarkReviewHelpful` | `GetHotelRating` (агрегація) |
+| `CreateDiscussion`, `PostMessage`, `SetDiscussionStatus` | `GetDiscussionById`, `GetDiscussionsList`, `GetDiscussionMessages` |
+| `RenameHotelInReviews` (подія з Catalog) | |
 
-```bash
-API=http://localhost:5090      # або URL catalog-api з Aspire Dashboard
+Кожен запит проходить такий конвеєр:
 
-# пагінація: totalCount = кількість УСІХ записів, а не на сторінці
-curl -i "$API/api/hotels?page=2&pageSize=5"
-
-# фільтрація й сортування
-curl "$API/api/hotels?minStars=4&sortBy=rating&sortDir=desc"
-curl "$API/api/room-types?city=Львів&maxPrice=3000&amenity=wifi&sortBy=price&sortDir=desc"
-
-# створення -> 201 + Location; повторно той самий slug -> 409
-curl -i -X POST "$API/api/hotels" -H "Content-Type: application/json" \
-     -d '{"name":"Kyiv Loft","slug":"kyiv-loft","city":"Київ","address":"вул. Саксаганського, 5","starRating":4}'
-
-# порожній Name -> 400 з помилками по полях (ValidationProblemDetails)
-curl -i -X POST "$API/api/hotels" -H "Content-Type: application/json" \
-     -d '{"name":"","slug":"Bad Slug","city":"Київ","address":"x","starRating":7}'
-
-# неіснуючий Id -> 404 ProblemDetails
-curl -i "$API/api/hotels/999999"
-
-# бізнес-операція: зміна ціни (інваріант > 0 у сутності)
-curl -i -X PUT "$API/api/room-types/2/price" -H "Content-Type: application/json" -d '{"newPrice":3100}'
-
-# eager (1 SQL) і explicit (2 SQL) — дивіться SQL у лозі консолі / logs/catalog-*.log
-curl "$API/api/hotels/1"
-curl "$API/api/room-types/1"
+```
+Request → LoggingBehavior → UnhandledExceptionBehavior → ValidationBehavior → PerformanceBehavior → Handler
 ```
 
-## 8. Тести й самоперевірка
+- **ValidationBehavior** запускає всі валідатори запиту. Якщо є помилки, кидає `ValidationException` і **обробник не викликається**. У лог пишеться `handler NOT executed`, а клієнт отримує 400 зі списком усіх полів.
+- **Асинхронні правила** `CreateReviewValidator` звертаються до БД: «гість уже залишав відгук на цей готель» і «на це бронювання відгук уже є».
+- **PerformanceBehavior** пише попередження, якщо запит виконувався довше за 500 мс.
+- **LoggingBehavior** логує назву запиту і час виконання.
+- **AutoMapper** перетворює сутності на DTO: `ObjectId` → рядок, `Rating` → число, enum → camelCase.
+
+Для сумісності з Лаб. 01 enum зберігаються в БД як camelCase-рядки (`hotelReply`).
+
+## 5. Infrastructure: MongoDB
+
+**Мапінг (`MongoMappings`).**
+- Конвенції: camelCase, `IgnoreExtraElements`, `IgnoreIfNull`. Вони застосовуються лише до типів `StayHub.Reviews.*`.
+- Явний `BsonClassMap` для сутностей. Приватні поля `_comments`, `_photos`, `_subRatings`, `_tags`, `_lastMessages` мапляться на `comments`, `photos`…
+- Value Objects створюються через `MapCreator`.
+- Власні серіалізатори: `RatingSerializer` (VO ↔ int) і `CamelCaseEnumSerializer<T>`.
+
+**Документ `reviews`** (структура з Лаб. 01):
+
+```json
+{
+  "_id": ObjectId("..."), "hotelId": 1, "hotelName": "Готель «Буковина»", "bookingId": 5,
+  "stay": { "checkIn": ISODate(...), "checkOut": ISODate(...), "nights": 4 },
+  "author": { "guestId": 4, "displayName": "John Smith", "country": "GB" },
+  "rating": 5, "subRatings": { "cleanliness": 5, "location": 5 },
+  "title": "...", "text": "...", "language": "uk", "status": "published",
+  "comments": [ { "commentId": ObjectId("..."), "author": "Готель", "kind": "hotelReply", "text": "...", "createdAt": ISODate(...) } ],
+  "helpfulVotes": 0, "schemaVersion": 2, "createdAt": ISODate(...), "version": 0
+}
+```
+
+**Репозиторії.** `UpdateAsync` використовує `ReplaceOneAsync` з фільтром `{_id, version: expected}` і записує `version + 1`. Якщо документ не знайдено, окремо перевіряється, чи він узагалі існує: відсутній документ дає `NotFoundException` (404), інша версія — `ConflictException` (409). Документи з Лаб. 01 без поля `version` вважаються версією 0.
+
+**Запити (`ReviewQueries`) — Aggregation Pipeline:**
+- список: `$match` → `$facet { total: $count, items: $sort/$skip/$limit/$project }`. Кількість і сторінка беруться за один запит, а кількість коментарів рахується в БД через `$size`;
+- стрічка: cursor-пагінація `_id < after` з `limit + 1`, тож продуктивність не падає на далеких сторінках;
+- рейтинг готелю: `$group` (середнє, кількість, розподіл зірок) і підоцінки через `$objectToArray` → `$unwind` → `$group`;
+- пошук: `$text` за текстовим індексом.
+
+**Індекси (`IndexCreationService`, IHostedService).** Імена збігаються зі скриптом Лаб. 01, тому повторне створення нічого не ламає:
+
+| Індекс | Поля | Призначення |
+|---|---|---|
+| `ix_reviews_hotel_status_created` | hotelId, status, createdAt↓ | список відгуків готелю (ESR) |
+| `ix_reviews_hotel_rating` | hotelId, rating | агрегація рейтингу |
+| `ix_reviews_author` | author.guestId | відгуки гостя |
+| `ux_reviews_hotel_author` | hotelId, author.guestId — **unique** | один відгук від гостя на готель |
+| `ux_reviews_booking` | bookingId — **unique partial** | один відгук на бронювання |
+| `tx_reviews_text` | title, text — text | повнотекстовий пошук |
+| `ix_reviews_photos` | photos — sparse | відгуки з фото |
+| `ix_discussions_hotel_activity`, `ix_discussions_tags`, `ix_messages_discussion_id` | — | обговорення |
+
+**Сідінг (`IDataSeeder` + `DataSeedingHostedService`).** Сідери запускаються за порядком `Order`. Кожен спершу перевіряє наявність даних, тому повторний запуск нічого не додає. У результаті в базі 23 відгуки на 12 готелів, 2 обговорення і 5 повідомлень.
+
+**Health check** `mongodb` (команда `ping`) доступний на `/health`.
+
+## 6. Web API й приклади запитів
+
+| Метод | Маршрут | Опис |
+|---|---|---|
+| GET | `/api/reviews?hotelId=&status=&minRating=&search=&withPhotos=&sortBy=&page=&pageSize=` | список із фільтрами (offset) |
+| GET | `/api/reviews/feed?hotelId=&after=&pageSize=` | стрічка (cursor) |
+| GET | `/api/reviews/{id}` | відгук + заголовок `ETag: "version"` |
+| POST | `/api/reviews` | створити → 201 + `Location`, тіло `{ "id": "..." }` |
+| PUT | `/api/reviews/{id}` + `If-Match` | редагувати (409 при застарілій версії) |
+| DELETE | `/api/reviews/{id}` + `If-Match` | видалити |
+| POST / DELETE | `/api/reviews/{id}/comments[/{commentId}]` | коментарі (embedded) |
+| POST | `/api/reviews/{id}/publish`, `/hide`, `/helpful` | модерація, «корисно» |
+| GET | `/api/hotels/{hotelId}/rating` | рейтинг готелю (агрегація) |
+| GET / POST | `/api/discussions`, `/api/discussions/{id}` | обговорення |
+| GET / POST | `/api/discussions/{id}/messages` | повідомлення |
+| POST | `/api/discussions/{id}/close`, `/reopen` | статус обговорення |
+| POST | `/api/events/hotel-renamed` | подія від Catalog: оновити `hotelName` у відгуках |
+
+Помилки повертаються як `application/problem+json` з `traceId`:
+
+| Ситуація | Код |
+|---|---|
+| помилка валідації | 400 + `errors` за полями |
+| `DomainException` | 400 |
+| не знайдено | 404 |
+| конфлікт версій або дубль ключа | 409 |
+| MongoDB недоступна | 503 |
 
 ```powershell
-dotnet test
+$api = "http://localhost:5100"
+
+# створення → 201, Location, { id }
+$r = Invoke-RestMethod "$api/api/reviews" -Method Post -ContentType "application/json" -Body (@{
+  hotelId = 3; hotelName = "Kyiv Grand Hotel"; guestId = 900; authorName = "Тест"; rating = 5; text = "Все чудово" } | ConvertTo-Json)
+$id = $r.id
+
+# rating = 10 → 400, обробник не виконується (у логах: handler NOT executed)
+Invoke-WebRequest "$api/api/reviews" -Method Post -ContentType "application/json" -SkipHttpErrorCheck -Body (@{
+  hotelId = 3; hotelName = "Kyiv Grand Hotel"; guestId = 901; authorName = "Тест"; rating = 10; text = "x" } | ConvertTo-Json)
+
+# оптимістична конкурентність: перше оновлення з If-Match "0" → 200, друге з тим самим "0" → 409
+$body = @{ rating = 4; text = "Оновлено" } | ConvertTo-Json
+Invoke-WebRequest "$api/api/reviews/$id" -Method Put -ContentType "application/json" -Headers @{ "If-Match" = '"0"' } -Body $body
+Invoke-WebRequest "$api/api/reviews/$id" -Method Put -ContentType "application/json" -Headers @{ "If-Match" = '"0"' } -Body $body -SkipHttpErrorCheck
+
+# пошук, рейтинг, стрічка
+Invoke-RestMethod "$api/api/reviews?search=сніданок"
+Invoke-RestMethod "$api/api/hotels/1/rating"
+Invoke-RestMethod "$api/api/reviews/feed?pageSize=5"
 ```
 
-| Набір | Що перевіряє |
+Перевірка в `mongosh`:
+
+```js
+use StayHub_Reviews
+db.reviews.getIndexes()
+db.reviews.findOne({ hotelId: 1 })
+```
+
+## 7. Тести й самоперевірка
+
+```powershell
+dotnet test tests/StayHub.Reviews.Tests
+
+# + інтеграційні тести з реальною MongoDB (кожен тест створює й видаляє тимчасову базу)
+$env:STAYHUB_TEST_MONGO = "mongodb://localhost:27017"; dotnet test tests/StayHub.Reviews.Tests
+```
+
+| Група | Що перевіряє |
 |---|---|
-| `DomainTests` | ціна > 0, дубль типу в готелі, правило доплати зручності, повторна деактивація, формат slug |
-| `RepositoryAndSpecificationTests` | **ідемпотентний сідінг**; `page=2&pageSize=5` дає `totalCount = 12`; фільтр + сортування; **друга специфікація** через той самий репозиторій; eager-граф; explicit завантажує лише запитане; LINQ M:N з `AddedAt`; `AssertConfigurationIsValid` |
-| `ServiceTests` | 409 на дубль slug; 404; зміна ціни одним `SaveChanges`; номер кімнати в готелі; дубль зручності |
-| `ApiTests` | метадані пагінації в тілі й заголовках; **400** з помилками по полях (DataAnnotations і FluentValidation); **201 + Location → 200 → 409**; **404** ProblemDetails; недопустиме поле сортування; фільтр типів номерів за зручністю й ціною; Swagger |
+| `DomainTests` | `Rating = 10` → `DomainException` без БД; рівність VO; інваріанти; прев'ю 3 повідомлень; версія |
+| `ApplicationTests` | ValidationBehavior зупиняє невалідну команду до обробника; збираються всі помилки; асинхронний валідатор дублів; конфлікт версій; AutoMapper; правило залежностей шарів |
+| `ApiTests` | `WebApplicationFactory`: 201 + Location, 400 ProblemDetails, 404, 409 за `If-Match`, Swagger |
+| `MongoIntegrationTests` | структура документа (camelCase, VO → int, enum → рядок); конкурентне оновлення → Conflict; унікальний індекс; ідемпотентний сідінг; `$facet`, рейтинг, курсор, `$text` |
 
-| Перевірка з методички | Результат |
-|---|---|
-| eager — 1 SQL-запит, explicit — 2 | видно в лозі `Microsoft.EntityFrameworkCore.Database.Command` (`GET /api/hotels/1` і `GET /api/room-types/1`) |
-| POST з порожнім `Name` | 400 + `errors.Name` |
-| повторне створення з тим самим slug | 409 ProblemDetails |
-| неіснуючий Id | 404 ProblemDetails |
-| `page=2&pageSize=5` | `totalCount` = усі записи (12 після сідінгу) |
-| повторний запуск застосунку | seed не дублюється (`Hotels.Any()`) |
-| друга специфікація | `RoomTypesFilterSpec` працює через той самий `ListAsync(spec)` |
+**Самоперевірка:**
+- [x] 4 проєкти Clean Architecture, Domain без зовнішніх залежностей
+- [x] Value Objects і інваріанти в сутностях
+- [x] CQRS: окремі команди й запити, MediatR
+- [x] Pipeline Behaviors, валідація до обробника
+- [x] FluentValidation, зокрема асинхронні правила
+- [x] MongoDB.Driver, `BsonClassMap`, власні серіалізатори
+- [x] Embedded (коментарі), Referencing (повідомлення), Extended Reference (прев'ю)
+- [x] Aggregation Pipeline (`$facet`, `$group`, `$unwind`, `$size`, `$text`)
+- [x] offset- і cursor-пагінація
+- [x] оптимістична конкурентність, ETag / If-Match → 409
+- [x] індекси й сідінг через IHostedService, ідемпотентно
+- [x] ProblemDetails, Serilog, health check, конфіги для середовищ
+- [x] MongoDB у .NET Aspire
 
-## Знімки екрана
+**Скріншоти** (`docs/screenshots/lab-04/`):
 
-**Swagger: ендпоінти Catalog API**
+![Swagger](docs/screenshots/lab-04/swagger.png)
 
-![Swagger](docs/screenshots/lab-03/swagger.png)
+![Документ у MongoDB Compass](docs/screenshots/lab-04/compass-document.png)
 
-**Пагінація: `GET /api/hotels?page=2&pageSize=5`.** `totalCount: 12` дорівнює кількості всіх записів; метадані є в тілі й у заголовках `x-total-count`, `x-page`, `x-page-size`, `x-total-pages`.
+![Індекси](docs/screenshots/lab-04/indexes.png)
 
-![Pagination](docs/screenshots/lab-03/pagination.png)
+![Валідація до обробника](docs/screenshots/lab-04/validation-pipeline.png)
 
-**400 `ValidationProblemDetails`: помилки по полях (`Name`, `StarRating`), тип `application/problem+json`**
-
-![Validation 400](docs/screenshots/lab-03/validation-400.png)
-
-**Лог SQL (Serilog + `Microsoft.EntityFrameworkCore.Database.Command`).** `GET /api/hotels/1` (eager) виконує один запит із JOIN, кінець якого видно вгорі. `GET /api/room-types/1` (explicit) виконує **два** запити: спочатку тип номера, потім `RoomTypeAmenities` зі зручностями.
-
-![SQL log](docs/screenshots/lab-03/sql-log-eager-explicit.png)
+![409 Conflict](docs/screenshots/lab-04/conflict-409.png)
