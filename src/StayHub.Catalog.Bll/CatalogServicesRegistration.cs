@@ -1,0 +1,67 @@
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using StayHub.Catalog.Bll.Abstractions;
+using StayHub.Catalog.Bll.Mapping;
+using StayHub.Catalog.Bll.Services;
+using StayHub.Catalog.Bll.Validators;
+using StayHub.Catalog.Dal;
+using StayHub.Catalog.Dal.Abstractions;
+using StayHub.Catalog.Dal.Seeding;
+
+namespace StayHub.Catalog.Bll;
+
+public static class CatalogServicesRegistration
+{
+    /// <summary>DbContext, Unit of Work і сервіси — Scoped (один екземпляр на HTTP-запит); AutoMapper; валідатори.</summary>
+    public static IServiceCollection AddCatalogServices(this IServiceCollection services, string connectionString,
+        string? autoMapperLicenseKey)
+    {
+        // SingleQuery задано явно: Include кількох колекцій виконується одним SQL-запитом (eager loading)
+        services.AddDbContext<CatalogDbContext>(o => o.UseSqlServer(connectionString,
+            sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        services.AddScoped<IHotelService, HotelService>();
+        services.AddScoped<IRoomTypeService, RoomTypeService>();
+        services.AddScoped<IAmenityService, AmenityService>();
+
+        services.AddAutoMapper(cfg =>
+        {
+            cfg.LicenseKey = autoMapperLicenseKey;
+            cfg.AddProfile<CatalogProfile>();
+        });
+
+        services.AddValidatorsFromAssemblyContaining<CreateHotelDtoValidator>();
+        return services;
+    }
+
+    /// <summary>
+    /// Застосувати міграції (MigrateAsync) і, якщо дозволено, виконати програмний сідінг.
+    /// Обидві операції ідемпотентні; сідінг вимикається в production (Database:Seed=false).
+    /// </summary>
+    public static async Task MigrateAndSeedCatalogAsync(this IServiceProvider services, bool seed, ILogger logger,
+        CancellationToken ct = default)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await db.Database.MigrateAsync(ct);
+                break;
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex) when (attempt < 20)
+            {
+                logger.LogWarning("Database is not ready yet (attempt {Attempt}): {Error}", attempt, ex.Message);
+                await Task.Delay(TimeSpan.FromSeconds(3), ct);
+            }
+        }
+
+        logger.LogInformation("Catalog migrations applied");
+        if (seed) await DbInitializer.SeedAsync(db, logger, ct);
+    }
+}
