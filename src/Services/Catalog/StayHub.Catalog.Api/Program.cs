@@ -6,6 +6,7 @@ using StayHub.Catalog.Api.Infrastructure;
 using StayHub.Catalog.Api.Grpc;
 using StayHub.Catalog.Bll;
 using StayHub.Catalog.Bll.Caching;
+using StayHub.Messaging;
 using StayHub.ServiceDefaults;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,6 +48,9 @@ builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 
 // ---------- DI: DbContext + Unit of Work + сервіси (Scoped), AutoMapper, FluentValidation
 builder.Services.AddCatalogServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
+
+// ---------- Лаб. 08: RabbitMQ (Aspire.RabbitMQ.Client, IConnection + health check) і публікатор подій
+builder.AddEventBus();
 builder.Services.AddHostedService<CacheWarmupService>();                   // прогрівання кешу (Лаб. 06)
 // ---------- Лаб. 07: health checks. БД — Unhealthy (без неї сервіс не працює); Redis — Degraded:
 // кеш необов'язковий, без нього сервіс читає з БД (graceful degradation), тож не має ставати Unhealthy.

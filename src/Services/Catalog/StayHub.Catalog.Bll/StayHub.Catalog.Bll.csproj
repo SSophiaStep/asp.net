@@ -8,11 +8,13 @@
     <!-- Лаб. 06: дворівневий кеш (L1 IMemoryCache + L2 IDistributedCache/Redis), прогрівання, health check -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="8.0.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions" Version="8.0.20" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Catalog.Dal\StayHub.Catalog.Dal.csproj" />
+    <!-- Лаб. 08: інтеграційні події та IEventPublisher -->
+    <ProjectReference Include="..\..\..\StayHub.Messaging\StayHub.Messaging.csproj" />
     <ProjectReference Include="..\StayHub.Catalog.Domain\StayHub.Catalog.Domain.csproj" />
   </ItemGroup>
 

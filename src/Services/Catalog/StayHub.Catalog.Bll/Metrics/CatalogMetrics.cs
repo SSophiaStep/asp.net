@@ -59,7 +59,7 @@ public sealed class CatalogMetrics
 }
 
 /// <summary>Метрики поверх кешованого сервісу готелів (тривалість читання вже враховує кеш).</summary>
-public sealed class MeteredHotelService(CachedHotelService inner, CatalogMetrics metrics) : IHotelService
+public sealed class MeteredHotelService(Events.PublishingHotelService inner, CatalogMetrics metrics) : IHotelService
 {
     public Task<PagedResult<HotelDto>> GetListAsync(HotelQuery query, CancellationToken ct = default)
         => metrics.MeasureAsync("list_hotels", () => inner.GetListAsync(query, ct));
@@ -95,7 +95,7 @@ public sealed class MeteredHotelService(CachedHotelService inner, CatalogMetrics
 }
 
 /// <summary>Метрики поверх кешованого сервісу типів номерів.</summary>
-public sealed class MeteredRoomTypeService(CachedRoomTypeService inner, CatalogMetrics metrics) : IRoomTypeService
+public sealed class MeteredRoomTypeService(Events.PublishingRoomTypeService inner, CatalogMetrics metrics) : IRoomTypeService
 {
     public Task<PagedResult<RoomTypeDto>> GetListAsync(RoomTypeQuery query, CancellationToken ct = default) => inner.GetListAsync(query, ct);
 

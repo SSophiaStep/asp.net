@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StayHub.Catalog.Bll.Abstractions;
 using StayHub.Catalog.Bll.Caching;
+using StayHub.Catalog.Bll.Events;
 using StayHub.Catalog.Bll.Metrics;
 using StayHub.Catalog.Bll.Mapping;
 using StayHub.Catalog.Bll.Services;
@@ -34,6 +35,9 @@ public static class CatalogServicesRegistration
         services.AddScoped<CachedRoomTypeService>();
         // Лаб. 07: бізнес-метрики — ще один декоратор поверх кешу: IHotelService → метрики → кеш → БД
         services.AddSingleton<CatalogMetrics>();
+        // Лаб. 08: публікація подій після збереження: IHotelService → метрики → події → кеш → БД
+        services.AddScoped<PublishingHotelService>();
+        services.AddScoped<PublishingRoomTypeService>();
         services.AddScoped<IHotelService, MeteredHotelService>();
         services.AddScoped<IRoomTypeService, MeteredRoomTypeService>();
         services.AddScoped<IAmenityService, CachedAmenityService>();
