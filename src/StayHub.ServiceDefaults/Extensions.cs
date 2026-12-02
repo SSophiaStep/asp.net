@@ -27,6 +27,12 @@ public static class Extensions
 
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    public const string LivenessPath = "/health/live";
+    public const string ReadinessPath = "/health/ready";
+
+    /// <summary>Теги health checks: live — лише процес; ready — залежності, без яких сервіс не приймає трафік.</summary>
+    public const string LiveTag = "live";
+    public const string ReadyTag = "ready";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -41,7 +47,9 @@ public static class Extensions
         {
             // retry, timeout, circuit breaker; окремий pipeline (і circuit breaker) на кожен сервіс —
             // інакше недоступність одного сервісу «розмикала» б виклики до всіх
-            http.AddStandardResilienceHandler().SelectPipelineByAuthority();
+            // Лаб. 07: повтори лише для ідемпотентних методів — POST/PUT/PATCH/DELETE не повторюються,
+            // інакше повторний запит міг би, наприклад, двічі створити бронювання.
+            http.AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods()).SelectPipelineByAuthority();
             http.AddServiceDiscovery();                                           // http://catalog-api → реальна адреса
             http.AddHttpMessageHandler<StayHub.ServiceDefaults.CorrelationIdHandler>();
         });
@@ -98,6 +106,9 @@ public static class Extensions
             .WithMetrics(m => m
                 .AddMeter(builder.Environment.ApplicationName)                    // власні метрики (Gateway)
                 .AddMeter("StayHub.Catalog.Cache", "StayHub.Aggregator.Cache")    // Лаб. 06: cache.hits / cache.misses
+                .AddMeter("StayHub.Bookings.Api", "StayHub.Catalog.Api",          // Лаб. 07: бізнес-метрики сервісів
+                          "StayHub.Reviews.Api", "StayHub.Aggregator")
+                .AddMeter("Polly")                                                // Лаб. 07: resilience.polly.* (OnRetry, OnCircuitOpened…)
                 .AddMeter("StayHub.*")                                            // інші власні метрики платформи
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
@@ -123,20 +134,36 @@ public static class Extensions
     public static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
         builder.Services.AddHealthChecks()
-            .AddCheck("self", () => HealthCheckResult.Healthy(), ["live"]);
+            .AddCheck("self", () => HealthCheckResult.Healthy(), [LiveTag]);
         return builder;
     }
 
     /// <summary>
-    /// Викликати одразу після Build(): CorrelationId middleware стає першим у конвеєрі,
-    /// /health (усі перевірки, зокрема БД) і /alive (лише "live") — для Aspire та оркестраторів.
+    /// Викликати одразу після Build(): CorrelationId middleware стає першим у конвеєрі; health endpoints:
+    /// <list type="bullet">
+    /// <item>/health/live (і /alive) — liveness: лише сам процес (тег "live"), без зовнішніх залежностей, &lt; 100 мс;</item>
+    /// <item>/health/ready — readiness: залежності з тегом "ready" (БД, Redis, gRPC-сервіси) з JSON-деталями;</item>
+    /// <item>/health — усі перевірки з JSON-деталями (його використовує AppHost: WithHttpHealthCheck).</item>
+    /// </list>
+    /// Лаб. 07: endpoints доступні в усіх середовищах (їх потребують проби Kubernetes у Лаб. 10);
+    /// відповідь містить лише статуси й тривалості перевірок, без рядків підключення.
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
         app.UseMiddleware<StayHub.ServiceDefaults.CorrelationIdMiddleware>();
 
-        app.MapHealthChecks(HealthEndpointPath);
-        app.MapHealthChecks(AlivenessEndpointPath, new HealthCheckOptions { Predicate = r => r.Tags.Contains("live") });
+        var live = new HealthCheckOptions { Predicate = r => r.Tags.Contains(LiveTag) };
+        app.MapHealthChecks(LivenessPath, live);
+        app.MapHealthChecks(AlivenessEndpointPath, live);
+        app.MapHealthChecks(ReadinessPath, new HealthCheckOptions
+        {
+            Predicate = r => r.Tags.Contains(ReadyTag),
+            ResponseWriter = StayHub.ServiceDefaults.HealthResponseWriter.WriteJsonAsync
+        });
+        app.MapHealthChecks(HealthEndpointPath, new HealthCheckOptions
+        {
+            ResponseWriter = StayHub.ServiceDefaults.HealthResponseWriter.WriteJsonAsync
+        });
         return app;
     }
 }
