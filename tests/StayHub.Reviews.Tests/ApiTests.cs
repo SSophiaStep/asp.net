@@ -66,6 +66,21 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
     }
 
     [Fact]
+    public async Task Validation_error_is_problem_json_even_when_client_accepts_text_plain()
+    {
+        // Swagger UI за замовчуванням надсилає Accept: text/plain
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/reviews") { Content = JsonContent.Create(NewReview(guestId: 505, rating: 10)) };
+        request.Headers.TryAddWithoutValidation("Accept", "text/plain");
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(400, problem.GetProperty("status").GetInt32());
+        Assert.True(problem.GetProperty("errors").TryGetProperty("Rating", out _));
+        Assert.True(problem.TryGetProperty("traceId", out _));
+    }
+
+    [Fact]
     public async Task Duplicate_review_is_rejected_not_500()
     {
         Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync("/api/reviews", NewReview(guestId: 503))).StatusCode);

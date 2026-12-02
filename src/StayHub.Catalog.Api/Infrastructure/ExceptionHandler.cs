@@ -51,11 +51,14 @@ public sealed class CatalogExceptionHandler(
             problem.Extensions["exception"] = ex.GetType().FullName;
 
         http.Response.StatusCode = status;
-        return await problemDetails.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = http,
-            ProblemDetails = problem,
-            Exception = ex
-        });
+        var context = new ProblemDetailsContext { HttpContext = http, ProblemDetails = problem, Exception = ex };
+        if (await problemDetails.TryWriteAsync(context)) return true;
+
+        // Accept без JSON (Swagger UI за замовчуванням шле "text/plain") — все одно відповідаємо problem+json,
+        // інакше спрацює стандартний обробник і поверне загальну відповідь "status": 500
+        problem.Extensions.TryAdd("traceId", System.Diagnostics.Activity.Current?.Id ?? http.TraceIdentifier);
+        await http.Response.WriteAsJsonAsync(problem, problem.GetType(), (System.Text.Json.JsonSerializerOptions?)null,
+            "application/problem+json", ct);
+        return true;
     }
 }
