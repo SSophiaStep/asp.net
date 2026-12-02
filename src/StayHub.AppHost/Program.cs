@@ -45,17 +45,28 @@ else
     reviewsDb = mongo.AddDatabase("ReviewsDb", databaseName: "StayHub_Reviews");
 }
 
-// ---------- Мікросервіси Лаб. 02–04: рядок підключення → ConnectionStrings:<ім'я бази>
+// ---------- Лаб. 06: Redis — розподілений кеш (L2) для catalog-api і кеш агрегованих відповідей Aggregator.
+// Рядок підключення передається як ConnectionStrings__redis; дані зберігаються у volume між перезапусками.
+var redis = builder.AddRedis("redis")
+    .WithDataVolume("stayhub-redis-data")
+    .WithLifetime(ContainerLifetime.Persistent);
+
+// ---------- Мікросервіси Лаб. 02–04: рядок підключення → ConnectionStrings:<ім'я бази>.
+// Лаб. 06: кожен сервіс має другий endpoint "grpc" (лише HTTP/2, h2c) — порт передається змінною GRPC_PORT.
 var bookings = builder.AddProject<Projects.StayHub_Bookings_Api>("bookings-api")
+    .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithReference(bookingDb)
     .WithEnvironment("Database__InitializeOnStartup", useExistingDatabase ? "false" : "true")
     .WithHttpHealthCheck("/health");
 
 var catalog = builder.AddProject<Projects.StayHub_Catalog_Api>("catalog-api")
+    .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithReference(catalogDb)
+    .WithReference(redis).WaitFor(redis)                         // L2-кеш каталогу
     .WithHttpHealthCheck("/health");
 
 var reviews = builder.AddProject<Projects.StayHub_Reviews_WebApi>("reviews-api")
+    .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithReference(reviewsDb)
     .WithHttpHealthCheck("/health");
 
@@ -66,9 +77,10 @@ if (!useExistingDatabase)
     reviews.WaitFor(reviewsDb);
 }
 
-// ---------- Aggregator: опитує три сервіси (посилання дають service discovery за іменами)
+// ---------- Aggregator: gRPC-клієнт трьох сервісів (посилання дають service discovery, зокрема endpoint "grpc")
 var aggregator = builder.AddProject<Projects.StayHub_Aggregator>("aggregator")
     .WithReference(bookings).WithReference(catalog).WithReference(reviews)
+    .WithReference(redis).WaitFor(redis)                         // кеш агрегованих відповідей
     .WaitFor(bookings).WaitFor(catalog).WaitFor(reviews)
     .WithHttpHealthCheck("/health");
 
