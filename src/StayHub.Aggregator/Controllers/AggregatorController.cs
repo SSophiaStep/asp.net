@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Microsoft.AspNetCore.Mvc;
 using StayHub.Aggregator.Models;
 using StayHub.Aggregator.Services;
@@ -7,6 +8,7 @@ namespace StayHub.Aggregator.Controllers;
 /// <summary>Композитні запити: одна відповідь замість кількох звернень клієнта до різних сервісів.</summary>
 [ApiController]
 [Route("api/aggregator")]
+[Microsoft.AspNetCore.Authorization.Authorize]
 public sealed class AggregatorController(AggregationService aggregation, AggregateCache cache, AggregatorMetrics metrics) : ControllerBase
 {
     /// <summary>
@@ -15,6 +17,7 @@ public sealed class AggregatorController(AggregationService aggregation, Aggrega
     /// Повна відповідь кешується в Redis на 30 с.
     /// </summary>
     [HttpGet("bookings/{id:long}/full")]
+    [RequirePermission(Permissions.OrdersRead)]
     [ProducesResponseType<BookingCardDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
@@ -28,6 +31,7 @@ public sealed class AggregatorController(AggregationService aggregation, Aggrega
 
     /// <summary>Огляд готелю: опис і типи номерів (catalog-api) + рейтинг і свіжі відгуки (reviews-api), паралельно.</summary>
     [HttpGet("hotels/{id:long}/overview")]
+    [RequirePermission(Permissions.ProductsRead)]
     [ProducesResponseType<HotelOverviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]

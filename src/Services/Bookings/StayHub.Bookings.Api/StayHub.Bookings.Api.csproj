@@ -15,6 +15,7 @@
     <ProjectReference Include="..\StayHub.Bookings.Bll\StayHub.Bookings.Bll.csproj" />
     <!-- Лаб. 05: спільні налаштування платформи -->
     <ProjectReference Include="..\..\..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\..\StayHub.Security\StayHub.Security.csproj" />
   </ItemGroup>
 
   <!-- Лаб. 06: gRPC-сервер (контракт Protos/bookings.proto) -->

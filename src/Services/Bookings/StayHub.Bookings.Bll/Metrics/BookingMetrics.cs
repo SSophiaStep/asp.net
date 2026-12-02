@@ -85,6 +85,9 @@ public sealed class MeteredBookingService(BookingService inner, BookingMetrics m
         return booking;
     }
 
+    public Task<BookingDto> UpdateAsync(long id, UpdateBookingDto input, string? expectedRowVersion, CancellationToken ct = default)
+        => ChangeAsync("update", () => inner.UpdateAsync(id, input, expectedRowVersion, ct));
+
     public Task<BookingDto> ConfirmAsync(long id, string? expectedRowVersion, CancellationToken ct = default)
         => ChangeAsync("confirm", () => inner.ConfirmAsync(id, expectedRowVersion, ct));
 

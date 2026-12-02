@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using StayHub.Bookings.Bll.Abstractions;
@@ -11,6 +12,7 @@ namespace StayHub.Bookings.Api.Grpc;
 /// gRPC-адаптер над BLL Лаб. 02 (IBookingService, IRoomService) — для внутрішніх викликів Aggregator.
 /// NotFoundException → NOT_FOUND, ValidationException / некоректні аргументи → INVALID_ARGUMENT.
 /// </summary>
+[RequirePermission(Permissions.OrdersRead)]                         // Лаб. 09: Aggregator — токен Client Credentials (orders.read)
 public sealed class BookingsGrpcService(IBookingService bookings, IRoomService rooms, ILogger<BookingsGrpcService> logger)
     : BookingsService.BookingsServiceBase
 {
@@ -27,6 +29,10 @@ public sealed class BookingsGrpcService(IBookingService bookings, IRoomService r
         catch (NotFoundException ex)
         {
             throw new RpcException(new Status(StatusCode.NotFound, ex.Message));
+        }
+        catch (ForbiddenException ex)
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, ex.Message));
         }
         catch (ValidationException ex)
         {

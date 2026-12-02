@@ -35,6 +35,9 @@ public interface IBookingService
     /// </summary>
     Task<BookingDto> CreateAsync(CreateBookingDto input, CancellationToken ct = default);
 
+    /// <summary>Лаб. 09: оновити деталі (Pending / Confirmed); власник або admin / manager.</summary>
+    Task<BookingDto> UpdateAsync(long id, UpdateBookingDto input, string? expectedRowVersion, CancellationToken ct = default);
+
     Task<BookingDto> ConfirmAsync(long id, string? expectedRowVersion, CancellationToken ct = default);
     Task<BookingDto> CancelAsync(long id, string? reason, string? expectedRowVersion, CancellationToken ct = default);
     Task<BookingDto> CheckInAsync(long id, string? expectedRowVersion, CancellationToken ct = default);

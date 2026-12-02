@@ -152,6 +152,16 @@ public class CreateBookingDto
     [Phone, StringLength(30)] public string? ContactPhone { get; set; }
 }
 
+/// <summary>Лаб. 09: PUT /api/bookings/{id} (orders:update) — зміна деталей бронювання до оплати.</summary>
+public class UpdateBookingDto
+{
+    [Range(1, 20)] public byte AdultsCount { get; set; } = 1;
+    [Range(0, 20)] public byte ChildrenCount { get; set; }
+    public TimeSpan? EstimatedArrivalTime { get; set; }
+    [StringLength(1000)] public string? SpecialRequests { get; set; }
+    [Phone, StringLength(30)] public string? ContactPhone { get; set; }
+}
+
 public class ChangeStatusDto
 {
     [StringLength(500)] public string? Reason { get; set; }

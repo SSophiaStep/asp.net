@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MediatR;
@@ -12,6 +13,7 @@ namespace StayHub.Reviews.WebApi.Grpc;
 /// логування, валідація, трасування), що й у REST-контролерів.
 /// NotFoundException → NOT_FOUND, ValidationException → INVALID_ARGUMENT.
 /// </summary>
+[RequirePermission(Permissions.ReviewsRead)]                        // Лаб. 09: Aggregator — токен Client Credentials (reviews.read)
 public sealed class ReviewsGrpcService(ISender mediator) : ReviewsService.ReviewsServiceBase
 {
     public const int MaxCount = 20;

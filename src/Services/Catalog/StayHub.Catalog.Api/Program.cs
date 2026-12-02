@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using System.Reflection;
 using Microsoft.OpenApi.Models;
@@ -46,6 +47,9 @@ else
 builder.AddGrpcEndpoint();
 builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 
+// ---------- Лаб. 09: JWT (Auth Service / IdentityServer audience products_api / Keycloak client products-api) + [RequirePermission]
+builder.AddPlatformAuthentication(ResourceServer.Products);
+
 // ---------- DI: DbContext + Unit of Work + сервіси (Scoped), AutoMapper, FluentValidation
 builder.Services.AddCatalogServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
 
@@ -85,6 +89,7 @@ builder.Services.AddSwaggerGen(o =>
     });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) o.IncludeXmlComments(xml);
+    o.AddPlatformSecurity(builder.Configuration);                // Лаб. 09: Authorize — Bearer / OAuth2 PKCE
 });
 
 var app = builder.Build();
@@ -102,7 +107,10 @@ app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
 
 app.UseSwagger();
-app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Catalog API");
+app.UseSwaggerUI(o => o.UsePlatformOAuth(builder.Configuration, "StayHub Catalog API"));
+
+app.UseAuthentication();                                          // Лаб. 09
+app.UseAuthorization();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();

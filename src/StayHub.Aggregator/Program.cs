@@ -1,3 +1,5 @@
+using StayHub.Aggregator.Security;
+using StayHub.Security;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
@@ -13,6 +15,16 @@ using StayHub.Reviews.Grpc;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();                       // Serilog, OpenTelemetry, health, service discovery, CorrelationIdHandler
+
+// ---------- Лаб. 09: автентифікація клієнтів Aggregator (JWT) і сервісний токен Client Credentials для gRPC-викликів
+builder.AddPlatformAuthentication(ResourceServer.Aggregator);
+builder.Services.AddHttpContextAccessor();
+builder.Services.Configure<ServiceClientOptions>(builder.Configuration.GetSection(ServiceClientOptions.Section));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHttpClient(nameof(ClientCredentialsTokenProvider));
+builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<ClientCredentialsTokenProvider>(sp,
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ClientCredentialsTokenProvider))));   // singleton — кеш токена
+builder.Services.AddTransient<ServiceAuthorizationHandler>();
 
 // ---------- Лаб. 06–07: типізовані gRPC-клієнти з адресою за логічним ім'ям (http://_grpc.catalog-api → service discovery)
 // і власною resilience-політикою кожного сервісу: gRPC retry за статусами + HTTP-таймаути й circuit breaker
@@ -72,6 +84,7 @@ builder.Services.AddSwaggerGen(o =>
     });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) o.IncludeXmlComments(xml);
+    o.AddPlatformSecurity(builder.Configuration);
 });
 
 var app = builder.Build();
@@ -91,7 +104,9 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 app.UseStatusCodePages();
 
 app.UseSwagger();
-app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Aggregator");
+app.UseSwaggerUI(o => o.UsePlatformOAuth(builder.Configuration, "StayHub Aggregator"));
+app.UseAuthentication();                                          // Лаб. 09
+app.UseAuthorization();
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
 

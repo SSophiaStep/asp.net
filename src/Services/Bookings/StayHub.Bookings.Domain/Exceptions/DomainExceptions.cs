@@ -6,6 +6,9 @@ public abstract class DomainException(string message, Exception? inner = null) :
 /// <summary>Ресурс не знайдено → HTTP 404.</summary>
 public sealed class NotFoundException(string message, Exception? inner = null) : DomainException(message, inner);
 
+/// <summary>Доступ до чужого ресурсу (claims користувача в бізнес-логіці) → HTTP 403.</summary>
+public sealed class ForbiddenException(string message) : DomainException(message);
+
 /// <summary>Порушення бізнес-правила / недопустимий стан → HTTP 409.</summary>
 public class BusinessConflictException(string message, Exception? inner = null) : DomainException(message, inner);
 

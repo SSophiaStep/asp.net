@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Microsoft.AspNetCore.Mvc;
 using StayHub.Reviews.Application.Common.Models;
 using StayHub.Reviews.Application.Discussions.Commands;
@@ -14,6 +15,7 @@ public sealed record PostMessageRequest(long GuestId, string AuthorName, string 
 public sealed class DiscussionsController : ApiControllerBase
 {
     [HttpGet]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<PagedResult<DiscussionDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<DiscussionDto>>> GetList([FromQuery] long? hotelId, [FromQuery] string? tag,
@@ -21,6 +23,7 @@ public sealed class DiscussionsController : ApiControllerBase
         => Ok(await Mediator.Send(new GetDiscussionsListQuery(hotelId, tag, page, pageSize), ct));
 
     [HttpGet("{id}")]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<DiscussionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<DiscussionDto>> GetById(string id, CancellationToken ct)
@@ -31,6 +34,7 @@ public sealed class DiscussionsController : ApiControllerBase
     }
 
     [HttpPost]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<CreatedResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CreatedResponse>> Create(CreateDiscussionCommand command, CancellationToken ct)
@@ -41,6 +45,7 @@ public sealed class DiscussionsController : ApiControllerBase
 
     /// <summary>Повідомлення гілки з курсорною пагінацією (after = nextCursor).</summary>
     [HttpGet("{id}/messages")]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<CursorPage<MessageDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CursorPage<MessageDto>>> GetMessages(string id, [FromQuery] string? after,
@@ -49,6 +54,7 @@ public sealed class DiscussionsController : ApiControllerBase
 
     /// <summary>Написати повідомлення: документ у messages + прев'ю й лічильник у discussions.</summary>
     [HttpPost("{id}/messages")]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<MessageDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -60,6 +66,7 @@ public sealed class DiscussionsController : ApiControllerBase
     }
 
     [HttpPost("{id}/close")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -71,6 +78,7 @@ public sealed class DiscussionsController : ApiControllerBase
     }
 
     [HttpPost("{id}/reopen")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -87,6 +95,7 @@ public sealed class DiscussionsController : ApiControllerBase
 public sealed class HotelRatingsController : ApiControllerBase
 {
     [HttpGet("{hotelId:long}/rating")]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<HotelRatingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<HotelRatingDto>> GetRating(long hotelId, CancellationToken ct)
@@ -101,6 +110,7 @@ public sealed class EventsController : ApiControllerBase
 {
     /// <summary>HotelRenamed з Каталогу → оновити денормалізоване hotelName у відгуках. Повертає кількість змінених документів.</summary>
     [HttpPost("hotel-renamed")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType<long>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<long>> HotelRenamed(HotelRenamedEvent body, CancellationToken ct)

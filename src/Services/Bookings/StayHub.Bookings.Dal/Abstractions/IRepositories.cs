@@ -58,6 +58,10 @@ public interface IBookingRepository : IGenericRepository<Booking>
 
     Task<IReadOnlyList<BookingStatusChange>> GetHistoryAsync(long bookingId, CancellationToken ct = default);
 
+    /// <summary>Лаб. 09: оновити деталі бронювання (PUT). Перевірка RowVersion; false — конфлікт конкурентності.</summary>
+    Task<bool> UpdateDetailsAsync(long bookingId, BookingDetails details, string? updatedBy, byte[]? expectedRowVersion,
+        CancellationToken ct = default);
+
     /// <summary>usp_Booking_ChangeStatus — перевірка переходу, історія, RowVersion. Повертає новий RowVersion.</summary>
     Task<byte[]> ChangeStatusAsync(long bookingId, string newStatus, string? changedBy, string? reason,
         byte[]? expectedRowVersion, CancellationToken ct = default);

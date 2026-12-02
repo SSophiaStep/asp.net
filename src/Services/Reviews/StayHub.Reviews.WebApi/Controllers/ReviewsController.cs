@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Microsoft.AspNetCore.Mvc;
 using StayHub.Reviews.Application.Common.Models;
 using StayHub.Reviews.Application.Reviews.Commands;
@@ -19,6 +20,7 @@ public sealed class ReviewsController : ApiControllerBase
     /// <param name="sortBy">newest | oldest | rating | helpful</param>
     /// <param name="status">published (за замовчуванням) | pending | hidden</param>
     [HttpGet]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<PagedResult<ReviewListItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResult<ReviewListItemDto>>> GetList(
@@ -34,6 +36,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Стрічка з КУРСОРНОЮ пагінацією: передайте nextCursor з попередньої відповіді в after.</summary>
     [HttpGet("feed")]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<CursorPage<ReviewListItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CursorPage<ReviewListItemDto>>> GetFeed([FromQuery] long? hotelId,
@@ -42,6 +45,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Відгук за Id (рядок ObjectId). Версія документа — у заголовку ETag.</summary>
     [HttpGet("{id}")]
+    [RequirePermission(Permissions.ReviewsRead)]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -54,17 +58,24 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Створити відгук → 201 + Location; тіло — рядковий ObjectId. Повторний відгук гостя на готель — 400/409.</summary>
     [HttpPost]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<CreatedResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<CreatedResponse>> Create(CreateReviewCommand command, CancellationToken ct)
     {
+        // Лаб. 09: claims у бізнес-логіці — автор відгуку = користувач із токена (модератор може вказати іншого)
+        var permissions = PermissionAuthorizationHandler.GetPermissions(User);
+        if (!permissions.Contains(Permissions.ReviewsModerate)
+            && (User.FindFirst("username") ?? User.FindFirst("preferred_username") ?? User.FindFirst("name")) is { } name)
+            command = command with { AuthorName = name.Value };
         var id = await Mediator.Send(command, ct);
         return CreatedAtAction(nameof(GetById), new { id }, new CreatedResponse(id));
     }
 
     /// <summary>Редагувати. Заголовок If-Match: "версія" з ETag — інакше конфлікт версій не буде виявлено.</summary>
     [HttpPut("{id}")]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -78,6 +89,7 @@ public sealed class ReviewsController : ApiControllerBase
     }
 
     [HttpDelete("{id}")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -89,6 +101,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Додати коментар (вкладений масив comments). kind: guest | hotelReply | moderator.</summary>
     [HttpPost("{id}/comments")]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<CommentDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -99,6 +112,7 @@ public sealed class ReviewsController : ApiControllerBase
     }
 
     [HttpDelete("{id}/comments/{commentId}")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> RemoveComment(string id, string commentId, CancellationToken ct)
@@ -109,6 +123,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Модерація: опублікувати.</summary>
     [HttpPost("{id}/publish")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -118,6 +133,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Модерація: приховати.</summary>
     [HttpPost("{id}/hide")]
+    [RequirePermission(Permissions.ReviewsModerate)]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -127,6 +143,7 @@ public sealed class ReviewsController : ApiControllerBase
 
     /// <summary>Голос «корисно». Повертає нову кількість голосів.</summary>
     [HttpPost("{id}/helpful")]
+    [RequirePermission(Permissions.ReviewsWrite)]
     [ProducesResponseType<int>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<int>> MarkHelpful(string id, CancellationToken ct)

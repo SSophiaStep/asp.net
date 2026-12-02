@@ -1,3 +1,5 @@
+using StayHub.Security;
+using StayHub.Bookings.Bll.Abstractions;
 using StayHub.Bookings.Bll.Events;
 using StayHub.Messaging;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -22,6 +24,12 @@ builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 // перевизначається змінною оточення ConnectionStrings__BookingDb (так його передає й Aspire)
 var connectionString = builder.Configuration.GetConnectionString("BookingDb")
     ?? throw new InvalidOperationException("Connection string 'BookingDb' is missing");
+
+// ---------- Лаб. 09: JWT (Auth Service / IdentityServer audience orders_api / Keycloak client orders-api) + [RequirePermission];
+// поточний користувач із claims — у бізнес-логіку BLL (власні бронювання, аудит ChangedBy / UpdatedBy)
+builder.AddPlatformAuthentication(ResourceServer.Orders);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 
 // ---------- DI: Unit of Work (Scoped) + сервіси BLL + AutoMapper
 builder.Services.AddBookingServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
@@ -60,6 +68,7 @@ builder.Services.AddSwaggerGen(o =>
     });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) o.IncludeXmlComments(xml);
+    o.AddPlatformSecurity(builder.Configuration);                // Лаб. 09: Authorize — Bearer / OAuth2 PKCE
 });
 
 var app = builder.Build();
@@ -75,7 +84,10 @@ app.UseSerilogRequestLogging();
 
 // Swagger увімкнено завжди: він потрібен для перевірки лабораторної через адресу з Aspire Dashboard
 app.UseSwagger();
-app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Booking API");
+app.UseSwaggerUI(o => o.UsePlatformOAuth(builder.Configuration, "StayHub Booking API"));
+
+app.UseAuthentication();                                          // Лаб. 09
+app.UseAuthorization();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();

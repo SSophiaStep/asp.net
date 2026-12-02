@@ -1,3 +1,4 @@
+using StayHub.Security;
 using StayHub.Messaging;
 using StayHub.Reviews.WebApi.Grpc;
 using StayHub.ServiceDefaults;
@@ -24,6 +25,9 @@ builder.AddEventConsumer(CatalogTopology.ReviewsSync, routes => routes
     .On<HotelRenamedEvent, StayHub.Reviews.Infrastructure.Messaging.HotelRenamedHandler>());
 builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains(Extensions.ReadyTag)));   // grpc.health.v1: SERVING ⇔ залежності "ready" здорові
 
+
+// ---------- Лаб. 09: JWT (Auth Service / IdentityServer audience reviews_api / Keycloak) + [RequirePermission]
+builder.AddPlatformAuthentication(ResourceServer.Reviews);
 
 // ---------- Кожен шар реєструє власні залежності
 builder.Services
@@ -52,6 +56,7 @@ builder.Services.AddSwaggerGen(o =>
     });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) o.IncludeXmlComments(xml);
+    o.AddPlatformSecurity(builder.Configuration);                // Лаб. 09: Authorize — Bearer / OAuth2 PKCE
 });
 
 var app = builder.Build();
@@ -62,7 +67,10 @@ app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
 
 app.UseSwagger();
-app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Reviews API");
+app.UseSwaggerUI(o => o.UsePlatformOAuth(builder.Configuration, "StayHub Reviews API"));
+
+app.UseAuthentication();                                          // Лаб. 09
+app.UseAuthorization();
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();

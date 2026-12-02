@@ -9,6 +9,7 @@ namespace StayHub.Reviews.WebApi.Controllers;
 /// без бізнес-логіки і без доступу до MongoDB.
 /// </summary>
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize]            // Лаб. 09: усі endpoints — лише з валідним JWT; доступ — [RequirePermission]
 public abstract class ApiControllerBase : ControllerBase
 {
     private ISender? _mediator;

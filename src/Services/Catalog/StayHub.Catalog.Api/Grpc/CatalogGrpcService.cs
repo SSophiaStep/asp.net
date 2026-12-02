@@ -1,3 +1,4 @@
+using StayHub.Security;
 using Grpc.Core;
 using StayHub.Catalog.Bll.Abstractions;
 using StayHub.Catalog.Bll.Dtos;
@@ -11,6 +12,7 @@ namespace StayHub.Catalog.Api.Grpc;
 /// тож кешування працює для обох протоколів без дублювання коду.
 /// Доменні винятки → RpcException з точним кодом (NotFound, InvalidArgument), а не Internal.
 /// </summary>
+[RequirePermission(Permissions.ProductsRead)]                       // Лаб. 09: Aggregator — токен Client Credentials (products.read)
 public sealed class CatalogGrpcService(IHotelService hotels, ILogger<CatalogGrpcService> logger)
     : CatalogService.CatalogServiceBase
 {

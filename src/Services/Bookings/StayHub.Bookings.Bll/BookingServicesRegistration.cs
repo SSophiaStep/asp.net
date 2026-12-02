@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StayHub.Bookings.Bll.Abstractions;
@@ -28,6 +29,7 @@ public static class BookingServicesRegistration
         services.AddScoped<RoomTypePriceChangedHandler>();
         services.AddScoped<HotelRenamedHandler>();
 
+        services.TryAddScoped<ICurrentUser, SystemCurrentUser>();      // Лаб. 09: Api перевизначає реалізацією з claims JWT
         services.AddScoped<IGuestService, GuestService>();
         services.AddScoped<IRoomService, RoomService>();
         // Лаб. 07: бізнес-метрики — декоратори над сервісами Лаб. 02 (логіка не змінюється)

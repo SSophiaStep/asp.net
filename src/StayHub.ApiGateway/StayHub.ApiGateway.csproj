@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\StayHub.Security\StayHub.Security.csproj" />
   </ItemGroup>
 
 </Project>

@@ -142,6 +142,28 @@ public sealed class BookingRepository : BaseDapperRepository<Booking>, IBookingR
         return row.RowVersion;
     });
 
+    public Task<bool> UpdateDetailsAsync(long bookingId, BookingDetails details, string? updatedBy, byte[]? expectedRowVersion,
+        CancellationToken ct = default) => TranslateAsync(async () =>
+    {
+        // Один батч: спершу Bookings (перевірка RowVersion + аудит UpdatedBy з claims), потім 1:1 BookingDetails.
+        const string sql = """
+            UPDATE dbo.Bookings SET UpdatedAt = SYSUTCDATETIME(), UpdatedBy = @User
+            WHERE Id = @Id AND IsDeleted = 0 AND (@RowVersion IS NULL OR RowVersion = @RowVersion);
+            IF @@ROWCOUNT = 0 BEGIN SELECT CAST(0 AS BIT); RETURN; END;
+            UPDATE dbo.BookingDetails
+            SET AdultsCount = @Adults, ChildrenCount = @Children, EstimatedArrivalTime = @Arrival,
+                ContactPhone = @Phone, SpecialRequests = @Requests
+            WHERE BookingId = @Id;
+            SELECT CAST(1 AS BIT);
+            """;
+        return await Connection.ExecuteScalarAsync<bool>(Command(sql, new
+        {
+            Id = bookingId, User = updatedBy, RowVersion = expectedRowVersion,
+            Adults = details.AdultsCount, Children = details.ChildrenCount, Arrival = details.EstimatedArrivalTime,
+            Phone = details.ContactPhone, Requests = details.SpecialRequests
+        }, ct));
+    });
+
     /// <summary>М'яке видалення через usp_Booking_SoftDelete (дозволено лише для Cancelled/CheckedOut).</summary>
     public override Task<bool> DeleteAsync(long id, CancellationToken ct = default) => TranslateAsync(async () =>
     {

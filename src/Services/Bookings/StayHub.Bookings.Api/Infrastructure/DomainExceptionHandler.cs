@@ -17,6 +17,7 @@ public sealed class DomainExceptionHandler(IProblemDetailsService problemDetails
         var (status, title) = ex switch
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
+            ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
             ConcurrencyException => (StatusCodes.Status409Conflict, "Concurrency conflict"),
             BusinessConflictException => (StatusCodes.Status409Conflict, "Business rule violation"),
             ValidationException => (StatusCodes.Status400BadRequest, "Validation failed"),

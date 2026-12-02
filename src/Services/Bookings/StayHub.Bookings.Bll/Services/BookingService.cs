@@ -13,12 +13,14 @@ namespace StayHub.Bookings.Bll.Services;
 /// Бізнес-логіка агрегату «Бронювання». Єдиний власник бізнес-правил:
 /// контролери лише передають сюди дані, SQL живе тільки в DAL.
 /// </summary>
-public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<BookingService> logger) : IBookingService
+public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<BookingService> logger, ICurrentUser currentUser)
+    : IBookingService
 {
     public async Task<BookingDto> GetByIdAsync(long id, CancellationToken ct = default)
     {
         var booking = await uow.Bookings.GetWithDetailsAsync(id, ct)
                       ?? throw new NotFoundException($"Booking {id} not found");
+        await EnsureOwnerAsync(booking, ct);
 
         var dto = mapper.Map<BookingDto>(booking);
         dto.PaidAmount = await uow.Payments.GetPaidAmountAsync(id, ct);
@@ -31,7 +33,17 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
         if (query.CheckInFrom is not null && query.CheckInTo is not null && query.CheckInTo < query.CheckInFrom)
             throw new ValidationException("checkInTo", "CheckInTo must not be earlier than CheckInFrom");
 
-        var page = await uow.Bookings.GetPagedAsync(query.GuestId, query.Status, query.CheckInFrom, query.CheckInTo,
+        // Лаб. 09: claims у бізнес-логіці — користувач без orders:approve бачить лише власні бронювання (гість = його email)
+        var guestId = query.GuestId;
+        if (!currentUser.CanAccessAllBookings)
+        {
+            var own = currentUser.Email is null ? null : await uow.Guests.GetByEmailAsync(currentUser.Email, ct);
+            if (own is null || (guestId is not null && guestId != own.Id))
+                return new PagedResultDto<BookingSummaryDto> { Items = [], Page = query.Page, PageSize = query.PageSize };
+            guestId = own.Id;
+        }
+
+        var page = await uow.Bookings.GetPagedAsync(guestId, query.Status, query.CheckInFrom, query.CheckInTo,
             query.Page, query.PageSize, ct);
 
         return new PagedResultDto<BookingSummaryDto>
@@ -46,7 +58,8 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
 
     public async Task<IReadOnlyList<BookingStatusChangeDto>> GetHistoryAsync(long id, CancellationToken ct = default)
     {
-        _ = await uow.Bookings.GetByIdAsync(id, ct) ?? throw new NotFoundException($"Booking {id} not found");
+        var booking = await uow.Bookings.GetByIdAsync(id, ct) ?? throw new NotFoundException($"Booking {id} not found");
+        await EnsureOwnerAsync(booking, ct);
         return mapper.Map<List<BookingStatusChangeDto>>(await uow.Bookings.GetHistoryAsync(id, ct));
     }
 
@@ -75,6 +88,8 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
         {
             // (1) гість: існуючий за Id, або find-or-create за email
             var guestId = await ResolveGuestAsync(input, ct);
+            if (!currentUser.CanAccessAllBookings && !await IsOwnGuestAsync(guestId, ct))
+                throw new ForbiddenException("Users can create bookings only for themselves (guest email must match the token email)");
 
             // (2) бізнес-перевірки номерів (для зрозумілих повідомлень; остаточно доступність
             //     перевіряє процедура під UPDLOCK/HOLDLOCK, щоб не було подвійного бронювання)
@@ -131,6 +146,31 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
 
         logger.LogInformation("Booking {BookingId} created for rooms {RoomIds}", bookingId, roomIds);
         return await GetByIdAsync(bookingId, ct);
+    }
+
+    public async Task<BookingDto> UpdateAsync(long id, UpdateBookingDto input, string? expectedRowVersion, CancellationToken ct = default)
+    {
+        var booking = await GetExistingAsync(id, ct);
+        await EnsureOwnerAsync(booking, ct);
+        if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
+            throw new BusinessConflictException($"Booking in status {booking.Status} cannot be changed");
+
+        var current = await uow.Bookings.GetWithDetailsAsync(id, ct);
+        var guests = input.AdultsCount + input.ChildrenCount;
+        var capacity = (await uow.Rooms.GetByIdsAsync(current!.Rooms.Select(r => r.RoomId), ct)).Sum(r => r.Capacity);
+        if (capacity > 0 && guests > capacity)
+            throw new ValidationException("adultsCount", $"Booked rooms fit {capacity} guest(s), but {guests} requested");
+
+        var details = new BookingDetails
+        {
+            BookingId = id, AdultsCount = input.AdultsCount, ChildrenCount = input.ChildrenCount,
+            EstimatedArrivalTime = input.EstimatedArrivalTime, ContactPhone = input.ContactPhone, SpecialRequests = input.SpecialRequests
+        };
+        if (!await uow.Bookings.UpdateDetailsAsync(id, details, currentUser.Name, RowVersionToken.Parse(expectedRowVersion), ct))
+            throw new ConcurrencyException($"Booking {id} was modified by another request (If-Match mismatch)");
+
+        logger.LogInformation("Booking {BookingId} details updated by {User}", id, currentUser.Name);
+        return await GetByIdAsync(id, ct);
     }
 
     public async Task<BookingDto> ConfirmAsync(long id, string? expectedRowVersion, CancellationToken ct = default)
@@ -223,8 +263,23 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
         activity?.SetTag("booking.target_status", target);
 
         // процедура usp_Booking_ChangeStatus ще раз перевіряє перехід і RowVersion в явній транзакції
-        await uow.Bookings.ChangeStatusAsync(id, target, "api", reason, RowVersionToken.Parse(expectedRowVersion), ct);
+        await uow.Bookings.ChangeStatusAsync(id, target, currentUser.Name, reason, RowVersionToken.Parse(expectedRowVersion), ct);
         logger.LogInformation("Booking {BookingId} status changed to {Status}", id, target);
         return await GetByIdAsync(id, ct);
+    }
+
+    // ---------- Лаб. 09: власник бронювання = гість з email із токена (claim email)
+    private async Task EnsureOwnerAsync(Booking booking, CancellationToken ct)
+    {
+        if (currentUser.CanAccessAllBookings) return;
+        if (!await IsOwnGuestAsync(booking.GuestId, ct))
+            throw new ForbiddenException($"Booking {booking.Id} belongs to another user");
+    }
+
+    private async Task<bool> IsOwnGuestAsync(long guestId, CancellationToken ct)
+    {
+        if (currentUser.Email is null) return false;
+        var guest = await uow.Guests.GetByIdAsync(guestId, ct);
+        return guest is not null && string.Equals(guest.Email, currentUser.Email, StringComparison.OrdinalIgnoreCase);
     }
 }

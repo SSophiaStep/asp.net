@@ -71,7 +71,7 @@ public static class ServicePolicies
     public static IServiceCollection AddResilientGrpcClient<TClient>(this IServiceCollection services, ServicePolicy policy)
         where TClient : class
     {
-        services
+        var client = services
             .AddGrpcClient<TClient>(o => o.Address = ServiceNames.Grpc(policy.Service))
             .ConfigureChannel(channel => channel.ServiceConfig = new ServiceConfig
             {
@@ -91,9 +91,11 @@ public static class ServicePolicies
                     }
                 }
             })
-            .RemoveAllResilienceHandlers()
-            .AddStandardResilienceHandler()
+            .RemoveAllResilienceHandlers();
+        client.AddStandardResilienceHandler()
             .Configure((o, sp) => Apply(o, policy, sp.GetRequiredService<ILoggerFactory>().CreateLogger("StayHub.Aggregator.Resilience")));
+        // Лаб. 09: Bearer-токен (Client Credentials / токен користувача) — після resilience-обробника, тобто на кожну спробу
+        client.AddHttpMessageHandler<StayHub.Aggregator.Security.ServiceAuthorizationHandler>();
         return services;
     }
 
