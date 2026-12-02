@@ -9,182 +9,152 @@
 | 03 | Catalog API: тришарова архітектура на EF Core (Code-First) | `lab-03` | [docs/lab-03/README.md](docs/lab-03/README.md) |
 | 04 | Reviews API: Clean Architecture + CQRS (MediatR) + MongoDB | `lab-04` | [docs/lab-04/README.md](docs/lab-04/README.md) |
 | 05 | Мікросервісна платформа: .NET Aspire, YARP Gateway, Aggregator, OpenTelemetry, Serilog | `lab-05` | [docs/lab-05/README.md](docs/lab-05/README.md) |
-| 06 | **gRPC-виклики та дворівневе кешування (Memory + Redis)** | `lab-06` | цей файл (нижче) |
+| 06 | gRPC-виклики та дворівневе кешування (Memory + Redis) | `lab-06` | [docs/lab-06/README.md](docs/lab-06/README.md) |
+| 07 | **Резильєнтність (Polly), бізнес-метрики та Health Checks** | `lab-07` | цей файл (нижче) |
 
 > З Лаб. 05 сервіси лежать у `src/Services/…`. Шляхи в документації попередніх лаб відповідають стану їхніх гілок.
 
 ---
 
 
-# Лаб. 06 — gRPC-виклики та дворівневе кешування
 
-**Практичне заняття № 06.** gRPC-виклики та кешування у мікросервісній архітектурі.
+# Лаб. 07 — Резильєнтність, бізнес-метрики та Health Checks
 
-Платформа з Лаб. 05 отримала:
-- **дворівневий кеш у catalog-api**: L1 — `IMemoryCache`, L2 — Redis, далі SQL Server;
-- **gRPC-контракти** (`.proto`) у трьох сервісах;
-- **Aggregator на gRPC**: паралельні виклики через HTTP/2 і кеш складених відповідей у Redis;
-- **телеметрію gRPC і кешу**: spans, структуровані логи, метрики `cache.hits` / `cache.misses`.
+**Практичне заняття № 07.** Резильєнтність, метрики та Health Checks у мікросервісній архітектурі.
 
-## 1. Інфраструктура
+Результат:
+- тимчасові збої поглинаються повторами, систематичні розмикають circuit breaker;
+- для критичних сервісів (bookings, catalog) і некритичного (reviews) діють різні політики;
+- недоступний Redis не ламає сервіс;
+- бізнес-операції видно в метриках;
+- кожен сервіс має liveness і readiness з деталями, а Dashboard показує стан усіх ресурсів.
 
-```powershell
-dotnet run --project src/StayHub.AppHost
-```
+## 1. Resilience
 
-| Ресурс | Що змінилося |
-|---|---|
-| `redis` | новий: `AddRedis("redis").WithDataVolume(...)`, `ContainerLifetime.Persistent` |
-| `catalog-api` | `WithReference(redis).WaitFor(redis)` — L2-кеш |
-| `aggregator` | `WithReference(redis).WaitFor(redis)` — кеш агрегованих відповідей |
-| `bookings-api`, `catalog-api`, `reviews-api` | другий endpoint `grpc`: `WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")` |
+**Базова політика для всіх клієнтів** (ServiceDefaults → `ConfigureHttpClientDefaults`):
+- `AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods())` — POST/PUT/PATCH/DELETE не повторюються;
+- `SelectPipelineByAuthority()` — свій pipeline і circuit breaker на кожен сервіс;
+- обробник діє і для typed `HttpClient`, і для gRPC-клієнтів, бо вони створюються тією ж фабрикою.
 
-**Чому окремий gRPC-endpoint.** gRPC працює поверх HTTP/2. Без TLS Kestrel не може узгодити HTTP/1.1 і HTTP/2 на одному порту, бо ALPN працює лише з TLS. Тому:
-- REST і Swagger лишаються на основному порту (HTTP/1.1);
-- gRPC отримує окремий порт «лише HTTP/2» (h2c).
+**gRPC-клієнти Aggregator** (`src/StayHub.Aggregator/Resilience/ServicePolicies.cs`). Метод `AddResilientGrpcClient`:
+1. Retry за **gRPC-статусами** — `ConfigureChannel` → `ServiceConfig` / `MethodConfig` / `RetryPolicy`, `RetryableStatusCodes = { Unavailable, ResourceExhausted }`, експоненційний backoff з jitter. gRPC повертає помилки статусом у трейлерах з HTTP 200, тому HTTP-обробник їх не бачить.
+2. `RemoveAllResilienceHandlers()`, потім власний `AddStandardResilienceHandler()` — **без нашарування** на обробник зі ServiceDefaults.
+3. HTTP-повтори для gRPC вимкнені: усі gRPC-виклики — POST, `DisableForUnsafeHttpMethods`. Повтори не множаться з gRPC retry, а HTTP-обробник дає таймаути й circuit breaker.
+4. Circuit breaker логує переходи:
+   - `OnOpened` → Error `Circuit for reviews-api OPENED ...`;
+   - `OnHalfOpened` → Warning;
+   - `OnClosed` → Information.
+5. Дедлайн gRPC-виклику дорівнює загальному таймауту політики.
 
-Це робить `builder.AddGrpcEndpoint()` зі ServiceDefaults: порт береться з `GRPC_PORT`, протокол — `HttpProtocols.Http2`. Без Aspire порти задані в `launchSettings.json`: bookings 5081, catalog 5091, reviews 5101.
+**Обґрунтування параметрів:**
 
-Рядок підключення Redis Aspire передає як `ConnectionStrings__redis`, тож у `appsettings` його немає.
-
-## 2. Кешування в catalog-api
-
-Код: `src/Services/Catalog/StayHub.Catalog.Bll/Caching/`.
-
-```
-запит → L1 IMemoryCache ──hit──► відповідь
-            │ miss
-            ▼
-        L2 Redis ──hit──► заповнити L1 → відповідь
-            │ miss
-            ▼
-        SQL Server → записати L2 і L1 → відповідь
-```
-
-| Що | Реалізація |
-|---|---|
-| L1 | `AddMemoryCache(o => { o.SizeLimit = 10_000; o.CompactionPercentage = 0.25; o.TrackStatistics = true; })`. Кожен запис має `Size`, `SlidingExpiration` + `AbsoluteExpiration`, `Priority`. |
-| L2 | `builder.AddRedisDistributedCache("redis")` → `IDistributedCache`. DTO серіалізуються в `System.Text.Json`, ключі мають префікс `catalog:`. |
-| Дворівневий cache-aside | `TwoLevelCache.GetOrCreateAsync`: L1 → L2 → БД, рівні заповнюються на зворотному шляху. Ручна реалізація, щоб було видно механізм (аналог `HybridCache`). |
-| Без змін бізнес-логіки | Декоратори `CachedHotelService`, `CachedRoomTypeService`, `CachedAmenityService` над сервісами Лаб. 03. REST і gRPC викликають ті самі інтерфейси, тож кеш спільний для обох протоколів. |
-| Інвалідація | Одразу після успішного `SaveChanges`, синхронно: видаляються картка готелю й тип номера, а `catalog:hotels:list-version` отримує нову версію (масова інвалідація всіх сторінок списку). Причина пишеться в лог (`Cache invalidated ..., reason HotelUpdated`). |
-| Graceful degradation | Збій Redis логується, L2 вимикається на 30 с, запит обслуговується з L1 і БД. Таймаути Redis короткі (1–2 с). `/health` показує `Degraded`, а не `Unhealthy`. |
-| Прогрівання | `CacheWarmupService` (BackgroundService) завантажує перші 20 опублікованих готелів і довідник зручностей одразу після старту, далі кожні 5 хв. |
-
-**TTL за типом даних** (`CacheProfiles`). L1 завжди коротший за L2: інакше застаріла копія в пам'яті однієї репліки переживе оновлення, яке інші вже побачили в Redis.
-
-| Дані | Ключ | L1 | L2 |
+| Параметр | bookings-api, catalog-api (**критичні**) | reviews-api (**некритичний**) | Чому |
 |---|---|---|---|
-| картка готелю | `catalog:hotel:{id}` | 2 хв (sliding 45 с) | 10 хв |
-| сторінка списку | `catalog:hotels:v{версія}:{хеш параметрів}` | 30 с | 2 хв |
-| тип номера | `catalog:room-type:{id}` | 1 хв (sliding 30 с) | 5 хв |
-| довідник зручностей | `catalog:amenities:all` | 5 хв | 1 год (absolute) |
+| gRPC `MaxAttempts` | 4 (backoff 0,2 → 2 с) | 2 (0,1 → 0,5 с) | без бронювання / готелю картки немає — варто зачекати; без відгуків буде часткова відповідь |
+| HTTP retry | 3 / 1 спроба для ідемпотентних, jitter, вимкнено для POST | 1 | для gRPC повторює gRPC retry |
+| Таймаут спроби | 2 с | 1 с | читання з кешу / індексу — десятки мс; 1–2 с покривають холодний старт |
+| Загальний таймаут = gRPC-дедлайн | 8 с | 3 с | ≈ спроба × спроби + затримки; некритичний «швидко здається» |
+| `FailureRatio` | 0,3 | 0,5 | критичний — чутливіший: краще швидко зупинити каскад |
+| `MinimumThroughput` | 5 | 4 | навчальний стенд з малим трафіком (за замовчуванням 100 не спрацює) |
+| `SamplingDuration` | 20 с | 10 с | ≥ 2 × таймаут спроби (вимога валідації Polly) |
+| `BreakDuration` | 15 с | 30 с | некритичний сервіс не «добиваємо», поки він відновлюється |
 
-**Метрики** (Meter `StayHub.Catalog.Cache`; ServiceDefaults підписується на `StayHub.*`):
-- `cache.hits` і `cache.misses` з тегом `cache.level` (`L1` / `L2`) → hit ratio окремо для пам'яті й Redis;
-- `cache.invalidations` (тег `reason`), `cache.errors`, `cache.operation.duration`;
-- gauge `cache.l1.entries` і `cache.l1.size`.
+**Redis — graceful degradation:**
+- catalog-api (`TwoLevelCache`, Лаб. 06): будь-яка помилка Redis перехоплюється й логується (`Distributed cache (L2) ... failed — Redis skipped ..., reading from database`), L2 вимикається на 30 с, читання йде з L1 і БД;
+- Aggregator (`AggregateCache`) працює так само;
+- таймаути Redis короткі (1–2 с), тож кеш не на критичному шляху.
 
-Статистику L1 (entries, size, hits, misses, hitRatio) і стан L2 показує `/health` (перевірка `catalog-cache`).
+**Метрики resilience:** `AddMeter("Polly")` у ServiceDefaults. Доступні `resilience.polly.strategy.events` (тег `event.name`: `OnRetry`, `OnCircuitOpened`, `OnCircuitClosed`, `OnTimeout`), `resilience.polly.strategy.attempt.duration`, `resilience.polly.pipeline.duration`. Фільтр — `pipeline.name`.
 
-## 3. gRPC-контракти й сервіси
+## 2. Бізнес-метрики
 
-| Сервіс | Контракт | RPC |
+Кожен клас метрик — Singleton, створений через `IMeterFactory`. Meter названо за сервісом і додано в ServiceDefaults (`AddMeter`). Лічильники зростають лише після успіху, тривалість пишеться для всіх виконань із тегом `status`.
+
+| Meter | Counter | Histogram (мс) | ObservableGauge |
+|---|---|---|---|
+| `StayHub.Bookings.Api` | `bookings.created` (`booking.status`, `booking.rooms`), `bookings.status_changed`, `payments.registered` (`payment.method`, `payment.replay`), `payments.amount` | `bookings.operation.duration` (`operation`, `status`) | `bookings.operations.in_flight` |
+| `StayHub.Catalog.Api` | `hotels.changed` (`change`), `room_types.price_changed` (`direction`) | `catalog.operation.duration` | `catalog.operations.in_flight` |
+| `StayHub.Reviews.Api` | `reviews.created` (`review.rating`, `review.verified`), `reviews.moderated` (`action`), `discussions.messages.posted` | `reviews.request.duration` (`request`, `kind`, `status`) | `reviews.requests.in_flight` |
+| `StayHub.Aggregator` | `aggregator.requests` (`endpoint`, `result`), `aggregator.partial_responses` (`service`) | `aggregator.request.duration` | `aggregator.requests.in_flight` |
+| `StayHub.Catalog.Cache` (Лаб. 06) | `cache.hits`, `cache.misses` (`cache.level`) | `cache.operation.duration` | `cache.l1.entries`, `cache.l1.size` |
+
+Метрики додано без змін бізнес-логіки:
+- bookings і catalog — декоратори `MeteredBookingService`, `MeteredPaymentService`, `MeteredHotelService`, `MeteredRoomTypeService`;
+- reviews — `MetricsBehavior` у конвеєрі MediatR.
+
+**Кардинальність:** теги беруться лише з малих наборів значень (статуси, операції, способи оплати, рейтинг 1..5). Ідентифікаторів бронювань, гостей чи запитів у тегах немає.
+
+## 3. Health checks
+
+| Сервіс | Перевірка | Статус збою | Теги |
+|---|---|---|---|
+| bookings-api | `bookings-db` — SQL Server `SELECT 1`, таймаут 5 с (з'єднання 3 с) | Unhealthy | `database`, `sql`, `ready` |
+| catalog-api | `catalog-db` — SQL Server `SELECT 1` | Unhealthy | `database`, `sql`, `ready` |
+| catalog-api | `redis-cache` — Redis `PING`, 3 с | **Degraded** | `cache`, `redis`, `ready` |
+| catalog-api | `catalog-cache` — статистика L1 (hits, misses, hitRatio) і стан L2 | Degraded | `cache` |
+| reviews-api | `reviews-db` — MongoDB `ping`, 5 с | Unhealthy | `database`, `mongodb`, `ready` |
+| aggregator | `bookings-api`, `catalog-api` — gRPC `grpc.health.v1.Health/Check`, дедлайн 2 с | Unhealthy | `grpc`, `downstream`, `ready` |
+| aggregator | `reviews-api` — те саме | **Degraded** (некритичний) | `grpc`, `downstream`, `ready` |
+| aggregator | `redis-cache` | Degraded | `cache`, `redis`, `ready` |
+| усі | `self` | — | `live` |
+
+- Сервіси підтримують стандартний **gRPC Health Checking Protocol**: `AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")))` + `MapGrpcHealthChecksService()`. Aggregator перевіряє їх власним `GrpcServiceHealthCheck` через `Health.HealthClient`.
+- Вбудовані health checks Aspire-інтеграції Redis вимкнено (`DisableHealthChecks`), бо вони дали б Unhealthy.
+
+**Endpoints** (ServiceDefaults, **в усіх середовищах** — знадобляться пробам Kubernetes у Лаб. 10):
+
+| Endpoint | Що перевіряє | Кому |
 |---|---|---|
-| bookings-api | `Protos/bookings.proto` (`stayhub.bookings.v1`) | `GetBooking`, `GetRoomsByIds` |
-| catalog-api | `Protos/catalog.proto` (`stayhub.catalog.v1`) | `GetHotel`, `GetHotelsByIds` |
-| reviews-api | `Protos/reviews.proto` (`stayhub.reviews.v1`) | `GetHotelRating`, `GetLatestReviews` |
+| `/health/live` (і `/alive`) | лише процес (тег `live`), < 100 мс | liveness: збій → перезапуск |
+| `/health/ready` | залежності з тегом `ready`, JSON з деталями | readiness: збій → виключення з балансування |
+| `/health` | усі перевірки, JSON | AppHost: `WithHttpHealthCheck("/health")` → статус у Dashboard, `WaitFor` чекає Healthy |
 
-**Контракти:**
-- `proto3`, `package` з версією, `csharp_namespace`, коментарі;
-- гроші — `DecimalValue { units, nanos }` без втрати точності;
-- дати — `google.protobuf.Timestamp` (`import`);
-- `map<string,double>` для підоцінок;
-- `optional string title` — щоб відрізнити «немає заголовка» від порожнього рядка.
+Приклад відповіді `/health/ready` catalog-api при зупиненому Redis (HTTP 200):
 
-**Номери полів після публікації не змінюються.** Саме вони, а не імена, визначають бінарний формат. Якщо на сервері поміняти номер поля, старий клієнт прочитає значення як невідоме поле й отримає порожнє значення. Нове поле отримує новий номер, видалене позначається `reserved`.
+```json
+{ "status": "Degraded", "totalDurationMs": 3004.1,
+  "checks": [ { "name": "catalog-db", "status": "Healthy", "tags": ["database","sql","ready"] },
+              { "name": "redis-cache", "status": "Degraded", "error": "RedisConnectionException", "tags": ["cache","redis","ready"] } ] }
+```
 
-**Підключення в `.csproj`:** у сервісі `<Protobuf Include="Protos\catalog.proto" GrpcServices="Server" />`, в Aggregator — ті самі файли з `GrpcServices="Client"`.
+## 4. Перевірка
 
-**Реалізація** (`Grpc/*GrpcService.cs`):
-- сервіси наслідують згенерований базовий клас і є адаптерами над BLL / MediatR, як контролери;
-- вхідні дані валідуються → `InvalidArgument`;
-- доменні винятки → `NotFound` / `InvalidArgument`, решта → `Internal` без деталей;
-- реєстрація: `AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>())` + `MapGrpcService<T>()`.
+Перевірено на запущеній платформі (AppHost):
 
-`GrpcLoggingInterceptor` (ServiceDefaults) логує `gRPC {GrpcMethod} from {Peer}: {GrpcStatus} in {ElapsedMs} ms`. Помилки логуються з винятком і статусом.
-
-## 4. Aggregator на gRPC
-
-**Клієнти:**
-- `AddGrpcClient<CatalogService.CatalogServiceClient>(o => o.Address = new("http://_grpc.catalog-api"))` — адреса за логічним іменем і endpoint `grpc`, реальну адресу підставляє service discovery;
-- gRPC-клієнти створює та сама фабрика `HttpClient`, тож resilience і `CorrelationIdHandler` зі ServiceDefaults діють і тут;
-- `X-Correlation-Id` потрапляє в метадані кожного gRPC-виклику без окремого коду;
-- HTTP/2-з'єднання одне й мультиплексує паралельні виклики.
-
-**Агрегація** (`AggregationService`):
-- `GetBooking`, потім `GetRoomsByIds` — один виклик на всі номери замість N HTTP-запитів у Лаб. 05;
-- далі **паралельно** (`Task.WhenAll`): `GetHotelsByIds` і для кожного готелю `GetHotelRating` + `GetLatestReviews`;
-- кожен виклик має `CancellationToken` і gRPC-дедлайн 3 с;
-- `RpcException` з `Unavailable` / `DeadlineExceeded` (та інші збої) → попередження у `warnings`, а не 500.
-
-**Кеш агрегованих відповідей** (`AggregateCache`, Redis):
-- ключі `aggregator:booking:{id}:full`, `aggregator:hotel:{id}:overview`;
-- перевіряється **до** gRPC-викликів;
-- TTL 30 с — коротший, ніж кеші сервісів (2–10 хв);
-- часткові відповіді не кешуються;
-- метрики `cache.hits` / `cache.misses` (Meter `StayHub.Aggregator.Cache`).
-
-**Порівняння HTTP і gRPC** — `GET /api/aggregator/bookings/1/full` через Gateway, 50 запитів після прогріву. Кеш агрегатора вимкнено (Redis зупинено), тобто міряється саме збирання відповіді:
-
-| Варіант | Середнє | Медіана | p95 |
-|---|---|---|---|
-| Лаб. 05 — HTTP REST (JSON, 4 HTTP-виклики) | 53,1 мс | 51,1 мс | 70,2 мс |
-| **Лаб. 06 — gRPC** (protobuf, HTTP/2, 5 викликів, 3 з них паралельно) | **39,3 мс** | **36,6 мс** | **56,9 мс** |
-| Лаб. 06 — попадання в кеш агрегатора | ≈ 7 мс | — | — |
-
-gRPC швидший приблизно на 26 %. Причини:
-- бінарний protobuf замість JSON;
-- одне постійне HTTP/2-з'єднання на сервіс замість окремих з'єднань;
-- пакетні RPC (`GetRoomsByIds`, `GetHotelsByIds`).
-
-Частина виграшу йде від L1-кешу каталогу. Повторний запит з кешем агрегатора не робить жодного gRPC-виклику.
-
-## 5. Перевірка (самоперевірка з умови)
-
-| Перевірка | Результат |
+| Сценарій | Результат |
 |---|---|
-| Двічі запитати `GET /api/hotels/1` | другий запит ≈ 4 мс, у trace немає SQL-span (L1 hit) |
-| `PUT /api/hotels/3`, потім `GET` | повертається нова назва (кеш інвалідовано) |
-| Зупинити Redis | catalog-api відповідає 200 з L1 і БД; aggregator — 200 (перший запит ≈ 1 с через таймаут, далі як без кешу); `/health` catalog — `Degraded` |
-| Зупинити reviews-api | aggregator — 200 з `warnings` і `"reviews-api": "unavailable"` (тести `AggregationServiceTests`, `AggregatorApiTests`) |
-| `GetHotel` з неіснуючим id | `NotFound` (тест `GrpcTests`), aggregator → 404 |
+| Усі ресурси запущені | `/health/ready`: bookings, catalog, reviews, aggregator — `Healthy` |
+| Зупинено Redis | catalog `/health/ready` → **200 Degraded** (`redis-cache: Degraded`), `GET /api/hotels/4` → 200 |
+| Зупинено SQL Server | bookings `/health/live` → **200**, `/health/ready` → **503** за 3 с |
+| Зупинено reviews-api | перший запит до aggregator — 200 з `warnings` за 2,2 с (повтор + таймаут); після серії збоїв circuit breaker розімкнений — наступні запити 200 з `warnings` за 13–45 мс без звернень до reviews-api |
 
-**Тести:**
-- `tests/StayHub.Catalog.Tests/CacheTests.cs`: L1 hit без БД, L2 hit заповнює L1 іншої «репліки», інвалідація обох рівнів, збій Redis → БД і `Degraded`, `SizeLimit`, декоратор віддає кеш до `UpdateAsync` і свіжі дані після, версія списків;
-- `tests/StayHub.Catalog.Tests/GrpcTests.cs`: gRPC через TestServer — точні ціни, `NotFound`, `InvalidArgument`, пропуск відсутніх id;
-- `tests/StayHub.Platform.Tests`: фейковий gRPC-сервер на рівні `HttpMessageHandler`.
-  - паралельність (бар'єр);
-  - `Unavailable` і `DeadlineExceeded` → попередження;
-  - CorrelationId і HTTP/2 у кожному виклику;
-  - service discovery endpoint `grpc`;
-  - кешування повної відповіді (повторний запит без gRPC) і відсутність кешу для часткової.
+**Тести** (`tests/StayHub.Platform.Tests/ResilienceTests.cs`, `AggregatorApiTests.cs`):
+- два тимчасові `Unavailable` поглинаються gRPC retry (3 спроби, клієнт без попереджень);
+- circuit breaker reviews-api розмикається й далі не викликає сервіс;
+- політики відповідають критичності, таймаути валідні;
+- `aggregator.requests` (`complete` / `partial` / `not_found`), `aggregator.partial_responses`, тривалість для успіху й 404 (`MetricCollector`);
+- `/health/ready` з JSON по кожній залежності; reviews-api недоступний → Degraded (200), catalog-api недоступний → Unhealthy (503), `/health/live` → 200.
 
-**Скріншоти** (`docs/screenshots/lab-06/`):
+**Скріншоти** (`docs/screenshots/lab-07/`):
 
-![Повторний запит без SQL-span](docs/screenshots/lab-06/trace-cache-hit.png)
+![OnRetry / OnCircuitOpened](docs/screenshots/lab-07/polly-events.png)
 
-![Trace агрегувального запиту з gRPC-spans](docs/screenshots/lab-06/trace-grpc.png)
+![Бізнес-метрика](docs/screenshots/lab-07/business-metric.png)
 
-![Метрика попадань у кеш](docs/screenshots/lab-06/metrics-cache.png)
+![/health/ready Degraded при зупиненому Redis](docs/screenshots/lab-07/ready-degraded.png)
 
-## 6. Контрольні питання (коротко)
+![Resources зі статусами](docs/screenshots/lab-07/resources.png)
 
-- **gRPC проти REST.** gRPC використовує бінарні повідомлення (менші й швидші в серіалізації), строгий контракт `.proto` і HTTP/2. HTTP/2 мультиплексує паралельні виклики через одне з'єднання і стискає заголовки. Без HTTP/2 gRPC не працює.
-- **Локальний чи розподілений кеш.** Локальний — наносекунди, але окремий у кожної репліки й обмежений пам'яттю процесу. Розподілений спільний для всіх реплік, але кожне звернення — мережевий виклик.
-- **Дворівневий кеш.** Спершу L1, потім L2, потім БД. L1 коротший, щоб після оновлення в Redis пам'ять реплік швидко «наздогнала».
-- **Cache-aside.** Застосунок сам читає кеш, при промаху — БД, і записує результат у кеш. Після запису в БД ключі одразу видаляються.
-- **Сумісність protobuf.** Поля ідентифікуються номерами; невідомі поля ігноруються. Тому додавати нові поля безпечно, а міняти номери — ні.
-- **CorrelationId у gRPC.** gRPC-клієнт використовує `HttpClient` з фабрики, а `CorrelationIdHandler` додає заголовок, який і є метаданими gRPC.
-- **Трасування gRPC.** Клієнтський span створює HttpClient-інструментація, серверний — ASP.NET Core. `traceparent` іде в заголовках HTTP/2, тому span-и утворюють одне дерево.
-- **Часткова відповідь у кеші.** «Дірка» трималася б весь TTL навіть після відновлення сервісу.
+## 5. Контрольні питання (коротко)
+
+- **Standard Resilience Handler.** Від зовнішньої стратегії до внутрішньої: rate limiter → загальний таймаут → retry → circuit breaker → таймаут спроби.
+- **Jitter.** Випадкове зміщення затримок розносить повтори клієнтів у часі, тож сервіс після збою не отримує всі повтори одночасно (thundering herd).
+- **Circuit breaker:**
+  - стандартні налаштування — 10 % збоїв при ≥ 100 запитах за 30 с, розімкнений 5 с; змінюються під SLA і трафік;
+  - стани: Closed → (поріг збоїв) → Open → (BreakDuration) → Half-Open → пробний запит → Closed або знову Open.
+- **gRPC і HTTP-retry.** Статус gRPC приходить у трейлерах з HTTP 200, тому потрібна retry-політика каналу gRPC.
+- **Повторний AddStandardResilienceHandler.** Обробники нашаруються: повтори множаться, а таймаути конфліктують. Спершу `RemoveAllResilienceHandlers`.
+- **Counter, Histogram, Gauge.** Counter — накопичення подій; Histogram — розподіл значень (затримки); Gauge — знімок поточного стану.
+- **Кардинальність.** Кожна комбінація тегів — окремий часовий ряд. Id користувача в тегах дасть мільйони рядів.
+- **Liveness і readiness.** Liveness перевіряє, чи живий процес (збій → перезапуск). Readiness перевіряє, чи можна давати трафік (збій → виключення з балансування).
+- **Redis Degraded.** Кеш необов'язковий, і сервіс працює з БД. Unhealthy без потреби вимкнув би сервіс із балансування.
