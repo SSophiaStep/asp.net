@@ -256,3 +256,21 @@ dotnet test
 | `page=2&pageSize=5` | `totalCount` = усі записи (12 після сідінгу) |
 | повторний запуск застосунку | seed не дублюється (`Hotels.Any()`) |
 | друга специфікація | `RoomTypesFilterSpec` працює через той самий `ListAsync(spec)` |
+
+## Знімки екрана
+
+**Swagger: ендпоінти Catalog API**
+
+![Swagger](docs/screenshots/lab-03/swagger.png)
+
+**Пагінація: `GET /api/hotels?page=2&pageSize=5`.** `totalCount: 12` дорівнює кількості всіх записів; метадані є в тілі й у заголовках `x-total-count`, `x-page`, `x-page-size`, `x-total-pages`.
+
+![Pagination](docs/screenshots/lab-03/pagination.png)
+
+**400 `ValidationProblemDetails`: помилки по полях (`Name`, `StarRating`), тип `application/problem+json`**
+
+![Validation 400](docs/screenshots/lab-03/validation-400.png)
+
+**Лог SQL (Serilog + `Microsoft.EntityFrameworkCore.Database.Command`).** `GET /api/hotels/1` (eager) виконує один запит із JOIN, кінець якого видно вгорі. `GET /api/room-types/1` (explicit) виконує **два** запити: спочатку тип номера, потім `RoomTypeAmenities` зі зручностями.
+
+![SQL log](docs/screenshots/lab-03/sql-log-eager-explicit.png)
