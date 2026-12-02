@@ -4,6 +4,13 @@
 
 > **Гілка:** `lab-02`. Це вертикальний зріз (Vertical Slice) на базі Проєкту №1 з Лаб. 01 (`StayHub_Booking`). Шари: **DAL** (ADO.NET + Dapper, Generic Repository, Unit of Work) → **BLL** (сервіси, DTO, AutoMapper, доменні винятки) → **Web/API** (контролери, ProblemDetails, Swagger). Запуск через **.NET Aspire**.
 
+## Лабораторні роботи в репозиторії
+
+| № | Тема | Гілка | Документація |
+|---|---|---|---|
+| 01 | Проєктування баз даних для мікросервісної архітектури (3 БД: Booking, Catalog, Reviews) | `lab-01` | [docs/lab-01/README.md](docs/lab-01/README.md) |
+| 02 | Тришарова архітектура на ADO.NET та Dapper + .NET Aspire | `lab-02` | цей файл (нижче) |
+
 ## Зміст
 
 1. [Що потрібно для запуску](#1-що-потрібно-для-запуску)

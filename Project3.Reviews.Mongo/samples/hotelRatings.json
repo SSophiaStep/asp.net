@@ -1,0 +1,16 @@
+{
+  "_id": 1,
+  "hotelName": "Готель «Буковина»",
+  "averageRating": 4.5,
+  "reviewsCount": 2,
+  "distribution": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 1,
+    "5": 1
+  },
+  "updatedAt": {
+    "$date": "2026-12-02T00:00:00Z"
+  }
+}

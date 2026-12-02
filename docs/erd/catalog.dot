@@ -1,0 +1,57 @@
+digraph Catalog {
+  graph [rankdir=LR, bgcolor="white", fontname="Helvetica", label="StayHub_Catalog — Проєкт №2 (SQL Server + EF Core)", labelloc=t, fontsize=18, nodesep=0.6, ranksep=1.1];
+  node  [shape=plain, fontname="Helvetica", fontsize=11];
+  edge  [fontname="Helvetica", fontsize=10, color="#444444"];
+
+  Hotels [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Hotels</b></font></td></tr>
+    <tr><td align="left" port="id">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left">Name, City, Address</td></tr>
+    <tr><td align="left">Slug NVARCHAR(200) UNIQUE</td></tr>
+    <tr><td align="left">StarRating TINYINT CHECK 1..5</td></tr>
+    <tr><td align="left" bgcolor="#dcfce7">AverageRating, ReviewsCount — копія з Reviews</td></tr>
+    <tr><td align="left">IsPublished DEFAULT 1</td></tr>
+    <tr><td align="left"><i>CreatedAt/By, UpdatedAt/By, IsDeleted, RowVersion</i></td></tr></table>>];
+
+  HotelDetails [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>HotelDetails</b></font></td></tr>
+    <tr><td align="left" port="id">🔑🔗 HotelId → Hotels.Id</td></tr>
+    <tr><td align="left">Description NVARCHAR(MAX)</td></tr>
+    <tr><td align="left">CheckInTime DEFAULT 14:00, CheckOutTime DEFAULT 12:00</td></tr>
+    <tr><td align="left">Phone, Email CHECK, Latitude/Longitude CHECK</td></tr></table>>];
+
+  RoomTypes [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>RoomTypes</b></font></td></tr>
+    <tr><td align="left" port="id">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left" port="h">🔗 HotelId → Hotels.Id</td></tr>
+    <tr><td align="left">Name — UNIQUE(HotelId, Name)</td></tr>
+    <tr><td align="left">Capacity CHECK 1..10, BasePrice CHECK &gt; 0</td></tr>
+    <tr><td align="left">AreaSqm, BedType CHECK</td></tr>
+    <tr><td align="left"><i>CreatedAt, UpdatedAt, IsDeleted, RowVersion</i></td></tr></table>>];
+
+  Rooms [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Rooms</b></font></td></tr>
+    <tr><td align="left">🔑 Id BIGINT IDENTITY</td></tr>
+    <tr><td align="left" port="t">🔗 (RoomTypeId, HotelId) → RoomTypes(Id, HotelId)</td></tr>
+    <tr><td align="left">RoomNumber — UNIQUE(HotelId, RoomNumber)</td></tr>
+    <tr><td align="left">Floor CHECK, IsActive DEFAULT 1</td></tr></table>>];
+
+  Amenities [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>Amenities</b></font></td></tr>
+    <tr><td align="left" port="id">🔑 Id INT IDENTITY</td></tr>
+    <tr><td align="left">Code VARCHAR(40) UNIQUE, CHECK</td></tr>
+    <tr><td align="left">Name, Category CHECK</td></tr></table>>];
+
+  RTA [label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="4">
+    <tr><td bgcolor="#1f2937"><font color="white"><b>RoomTypeAmenities</b> (M:N)</font></td></tr>
+    <tr><td align="left" port="t">🔑🔗 RoomTypeId → RoomTypes.Id</td></tr>
+    <tr><td align="left" port="a">🔑🔗 AmenityId → Amenities.Id</td></tr>
+    <tr><td align="left" bgcolor="#fef3c7">AddedAt DEFAULT SYSUTCDATETIME()</td></tr>
+    <tr><td align="left" bgcolor="#fef3c7">IsComplimentary, ExtraCharge (CHECK)</td></tr></table>>];
+
+  Hotels:id -> HotelDetails:id [label="1 : 1  CASCADE", arrowhead=tee];
+  Hotels:id -> RoomTypes:h [label="1 : N", arrowhead=crow];
+  RoomTypes:id -> Rooms:t [label="1 : N", arrowhead=crow];
+  RoomTypes:id -> RTA:t [label="1 : N  CASCADE", arrowhead=crow];
+  Amenities:id -> RTA:a [label="1 : N  CASCADE", arrowhead=crow];
+}

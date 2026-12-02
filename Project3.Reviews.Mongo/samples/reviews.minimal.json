@@ -1,0 +1,18 @@
+{
+  "_id": {
+    "$oid": "6750a0000000000000000002"
+  },
+  "hotelId": 1,
+  "hotelName": "Готель «Буковина»",
+  "author": {
+    "guestId": 1,
+    "displayName": "Олена Коваль"
+  },
+  "rating": 4,
+  "text": "Гарне розташування, але тонкі стіни.",
+  "status": "published",
+  "createdAt": {
+    "$date": "2026-10-12T10:00:00Z"
+  },
+  "schemaVersion": 1
+}

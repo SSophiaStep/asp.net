@@ -1,0 +1,63 @@
+{
+  "_id": {
+    "$oid": "6750a0000000000000000001"
+  },
+  "hotelId": 1,
+  "hotelName": "Готель «Буковина»",
+  "roomTypeName": "Deluxe",
+  "bookingId": 5,
+  "stay": {
+    "checkIn": {
+      "$date": "2026-11-01T00:00:00Z"
+    },
+    "checkOut": {
+      "$date": "2026-11-05T00:00:00Z"
+    },
+    "nights": 4
+  },
+  "author": {
+    "guestId": 4,
+    "displayName": "John Smith",
+    "country": "GB"
+  },
+  "rating": 5,
+  "subRatings": {
+    "cleanliness": 5,
+    "location": 5,
+    "service": 4,
+    "value": 5
+  },
+  "title": "Чудовий готель у центрі",
+  "text": "Просторий номер, смачний сніданок, до Резиденції 5 хвилин пішки.",
+  "tripType": "family",
+  "photos": [
+    "reviews/r1/room.jpg",
+    "reviews/r1/view.jpg"
+  ],
+  "comments": [
+    {
+      "commentId": {
+        "$oid": "6750c0000000000000000001"
+      },
+      "author": "Адміністрація готелю",
+      "kind": "hotelReply",
+      "text": "Дякуємо! Чекаємо на вас знову.",
+      "createdAt": {
+        "$date": "2026-11-06T09:00:00Z"
+      }
+    }
+  ],
+  "discussionId": {
+    "$oid": "6750d0000000000000000001"
+  },
+  "helpfulVotes": 12,
+  "status": "published",
+  "language": "uk",
+  "createdAt": {
+    "$date": "2026-11-05T18:00:00Z"
+  },
+  "updatedAt": {
+    "$date": "2026-11-07T12:30:00Z"
+  },
+  "schemaVersion": 2
+}
