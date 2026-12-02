@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StayHub.Catalog.Bll.Abstractions;
+using StayHub.Catalog.Bll.Caching;
 using StayHub.Catalog.Bll.Mapping;
 using StayHub.Catalog.Bll.Services;
 using StayHub.Catalog.Bll.Validators;
@@ -23,9 +24,16 @@ public static class CatalogServicesRegistration
             sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-        services.AddScoped<IHotelService, HotelService>();
-        services.AddScoped<IRoomTypeService, RoomTypeService>();
-        services.AddScoped<IAmenityService, AmenityService>();
+        // Лаб. 06: сервіси Лаб. 03 загорнуто в декоратори з дворівневим кешем (L1 пам'ять → L2 Redis → БД).
+        // IMemoryCache (з SizeLimit) та IDistributedCache реєструються в Program.cs.
+        services.AddScoped<HotelService>();
+        services.AddScoped<RoomTypeService>();
+        services.AddScoped<AmenityService>();
+        services.AddScoped<IHotelService, CachedHotelService>();
+        services.AddScoped<IRoomTypeService, CachedRoomTypeService>();
+        services.AddScoped<IAmenityService, CachedAmenityService>();
+        services.AddSingleton<CacheMetrics>();
+        services.AddSingleton<ITwoLevelCache, TwoLevelCache>();
 
         services.AddAutoMapper(cfg =>
         {
