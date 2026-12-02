@@ -5,6 +5,7 @@
 //   SQL Server (контейнер, volume)  ── BookingDb (StayHub_Booking)    ── bookings-api (Лаб. 02, ADO.NET + Dapper)
 //                                   └─ CatalogDb (StayHub_CatalogEf)  ── catalog-api  (Лаб. 03, EF Core)
 //   MongoDB    (контейнер, volume)  ── ReviewsDb (StayHub_Reviews)    ── reviews-api  (Лаб. 04, Clean Architecture)
+//   Redis (Лаб. 06) — кеш; RabbitMQ "messaging" (Лаб. 08) — події catalog-api → bookings-api, reviews-api
 //   aggregator  → bookings-api, catalog-api, reviews-api   (Aggregator Pattern)
 //   gateway     → усі сервіси + aggregator, порт 5000       (YARP, єдина точка входу)
 //
@@ -51,10 +52,18 @@ var redis = builder.AddRedis("redis")
     .WithDataVolume("stayhub-redis-data")
     .WithLifetime(ContainerLifetime.Persistent);
 
+// ---------- Лаб. 08: RabbitMQ — брокер інтеграційних подій. Volume зберігає черги й persistent-повідомлення
+// між перезапусками; Management UI (порт 15672) — моніторинг exchanges, черг і DLQ. Облікові дані генерує Aspire.
+var rabbit = builder.AddRabbitMQ("messaging")
+    .WithDataVolume("stayhub-rabbitmq-data")
+    .WithManagementPlugin()
+    .WithLifetime(ContainerLifetime.Persistent);
+
 // ---------- Мікросервіси Лаб. 02–04: рядок підключення → ConnectionStrings:<ім'я бази>.
 // Лаб. 06: кожен сервіс має другий endpoint "grpc" (лише HTTP/2, h2c) — порт передається змінною GRPC_PORT.
 var bookings = builder.AddProject<Projects.StayHub_Bookings_Api>("bookings-api")
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
+    .WithReference(rabbit).WaitFor(rabbit)                       // Лаб. 08: споживає bookings.catalog-sync
     .WithReference(bookingDb)
     .WithEnvironment("Database__InitializeOnStartup", useExistingDatabase ? "false" : "true")
     .WithHttpHealthCheck("/health");
@@ -63,10 +72,12 @@ var catalog = builder.AddProject<Projects.StayHub_Catalog_Api>("catalog-api")
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
     .WithReference(catalogDb)
     .WithReference(redis).WaitFor(redis)                         // L2-кеш каталогу
+    .WithReference(rabbit).WaitFor(rabbit)                       // Лаб. 08: публікує події catalog-events
     .WithHttpHealthCheck("/health");
 
 var reviews = builder.AddProject<Projects.StayHub_Reviews_WebApi>("reviews-api")
     .WithHttpEndpoint(name: "grpc", env: "GRPC_PORT")
+    .WithReference(rabbit).WaitFor(rabbit)                       // Лаб. 08: споживає reviews.catalog-sync
     .WithReference(reviewsDb)
     .WithHttpHealthCheck("/health");
 
