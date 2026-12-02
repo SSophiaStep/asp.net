@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using StayHub.Catalog.Dal;
 using StayHub.Catalog.Dal.Seeding;
+using StayHub.Tests.Shared;
 
 namespace StayHub.Catalog.Tests;
 
@@ -23,9 +24,23 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
     {
         private readonly string _dbName = $"catalog-api-{Guid.NewGuid():N}";
 
+        /// <summary>Лаб. 09: кожен клієнт фабрики — з токеном Admin (усі permissions).</summary>
+
+        protected override void ConfigureClient(HttpClient client)
+
+        {
+
+            base.ConfigureClient(client);
+
+            client.AsAdmin();
+
+        }
+
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("Jwt:SecretKey", TestTokens.Secret);                // Лаб. 09: ключ тестових JWT
             builder.UseSetting("ConnectionStrings:CatalogDb", "Server=unused;Database=unused");
             builder.UseSetting("Database:MigrateOnStartup", "false");
             builder.ConfigureServices(services =>

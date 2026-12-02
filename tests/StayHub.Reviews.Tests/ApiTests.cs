@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StayHub.Reviews.Application.Common.Interfaces;
 using StayHub.Reviews.Domain.Interfaces;
+using StayHub.Tests.Shared;
 
 namespace StayHub.Reviews.Tests;
 
@@ -19,9 +20,17 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
 
     public sealed class Factory : WebApplicationFactory<Program>
     {
+        /// <summary>Лаб. 09: кожен клієнт фабрики — з токеном Admin (усі permissions).</summary>
+        protected override void ConfigureClient(HttpClient client)
+        {
+            base.ConfigureClient(client);
+            client.AsAdmin();
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("Jwt:SecretKey", TestTokens.Secret);                // Лаб. 09: ключ тестових JWT
             builder.UseSetting("MongoDb:InitializeOnStartup", "false");
             builder.ConfigureServices(services =>
             {

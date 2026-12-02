@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using StayHub.Bookings.Bll.Abstractions;
 using StayHub.Bookings.Bll.Dtos;
 using StayHub.Bookings.Bll.Services;
 using StayHub.Bookings.Domain.Exceptions;
@@ -15,7 +16,7 @@ public class BookingServiceTests
     private readonly BookingService _service;
 
     public BookingServiceTests()
-        => _service = new BookingService(_db.Object, TestMapper.Create(), NullLogger<BookingService>.Instance);
+        => _service = new BookingService(_db.Object, TestMapper.Create(), NullLogger<BookingService>.Instance, new SystemCurrentUser());
 
     private static Room ActiveRoom(long id, byte capacity = 2) => new()
     {

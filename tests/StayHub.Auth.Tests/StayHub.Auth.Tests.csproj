@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Лаб. 09: тести Auth Service (Identity + JWT), Duende IdentityServer, payments-api і [RequirePermission]. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StayHub.AuthService\StayHub.AuthService.csproj" Aliases="auth" />
+    <ProjectReference Include="..\..\src\StayHub.IdentityServer\StayHub.IdentityServer.csproj" Aliases="identityserver" />
+    <ProjectReference Include="..\..\src\Services\Payments\StayHub.Payments.Api\StayHub.Payments.Api.csproj" Aliases="payments" />
+    <ProjectReference Include="..\..\src\StayHub.Security\StayHub.Security.csproj" />
+    <Compile Include="..\Shared\TestTokens.cs" Link="Shared\TestTokens.cs" />
+  </ItemGroup>
+
+</Project>

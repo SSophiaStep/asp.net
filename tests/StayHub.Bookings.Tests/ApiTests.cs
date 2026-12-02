@@ -9,6 +9,7 @@ using Moq;
 using StayHub.Bookings.Bll.Abstractions;
 using StayHub.Bookings.Bll.Dtos;
 using StayHub.Bookings.Domain.Exceptions;
+using StayHub.Tests.Shared;
 
 namespace StayHub.Bookings.Tests;
 
@@ -30,9 +31,23 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
     {
         public Mock<IBookingService> Bookings { get; } = new();
 
+        /// <summary>Лаб. 09: кожен клієнт фабрики — з токеном Admin (усі permissions).</summary>
+
+        protected override void ConfigureClient(HttpClient client)
+
+        {
+
+            base.ConfigureClient(client);
+
+            client.AsAdmin();
+
+        }
+
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("Jwt:SecretKey", TestTokens.Secret);                // Лаб. 09: ключ тестових JWT
             builder.UseSetting("ConnectionStrings:BookingDb",
                 "Server=127.0.0.1,1;Database=Fake;User Id=x;Password=x;TrustServerCertificate=True");
             builder.UseSetting("Database:InitializeOnStartup", "false");
@@ -129,5 +144,37 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("/api/bookings/{id}/confirm", json);
+    }
+
+    // ---------- Лаб. 09: JWT + [RequirePermission] (orders-api, таблиця 3.3.1)
+    [Fact]
+    public async Task Request_without_token_is_401()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/bookings")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("manager", "PUT", "/api/bookings/1", HttpStatusCode.OK)]
+    [InlineData("manager", "POST", "/api/bookings/1/confirm", HttpStatusCode.NoContent)]          // approve
+    [InlineData("manager", "DELETE", "/api/bookings/1", HttpStatusCode.Forbidden)]
+    [InlineData("user", "PUT", "/api/bookings/1", HttpStatusCode.Forbidden)]
+    [InlineData("user", "DELETE", "/api/bookings/1", HttpStatusCode.Forbidden)]
+    [InlineData("user", "POST", "/api/bookings/1/confirm", HttpStatusCode.Forbidden)]
+    [InlineData("guest", "GET", "/api/bookings", HttpStatusCode.Forbidden)]
+    [InlineData("admin", "DELETE", "/api/bookings/1", HttpStatusCode.NoContent)]
+    public async Task Orders_permission_matrix(string role, string method, string url, HttpStatusCode expected)
+    {
+        _factory.Bookings.Setup(s => s.UpdateAsync(1, It.IsAny<UpdateBookingDto>(), null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BookingDto { Id = 1, Status = "Pending" });
+        _factory.Bookings.Setup(s => s.ConfirmAsync(1, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BookingDto { Id = 1, Status = "Confirmed" });
+
+        var client = _factory.CreateClient().WithToken(TestTokens.ForRole(role));
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (method == "PUT") request.Content = JsonContent.Create(new { adultsCount = 2, specialRequests = "Quiet room" });
+
+        Assert.Equal(expected, (await client.SendAsync(request)).StatusCode);
     }
 }

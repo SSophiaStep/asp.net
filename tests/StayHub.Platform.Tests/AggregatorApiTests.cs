@@ -9,6 +9,7 @@ using AggregatorProgram = aggregator::Program;
 using Bk = aggregator::StayHub.Bookings.Grpc;
 using Ct = aggregator::StayHub.Catalog.Grpc;
 using Rv = aggregator::StayHub.Reviews.Grpc;
+using StayHub.Tests.Shared;
 
 namespace StayHub.Platform.Tests;
 
@@ -21,9 +22,17 @@ public class AggregatorApiTests
     private sealed class Factory(FakeGrpcService bookings, FakeGrpcService catalog, FakeGrpcService reviews)
         : WebApplicationFactory<AggregatorProgram>
     {
+        /// <summary>Лаб. 09: кожен клієнт фабрики — з токеном Admin (усі permissions).</summary>
+        protected override void ConfigureClient(HttpClient client)
+        {
+            base.ConfigureClient(client);
+            client.AsAdmin();
+        }
+
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("Jwt:SecretKey", TestTokens.Secret);                // Лаб. 09: ключ тестових JWT
             // Так Aspire передає адреси endpoint "grpc" (services__catalog-api__grpc__0=...)
             builder.UseSetting("services:bookings-api:grpc:0", "http://bookings.test");
             builder.UseSetting("services:catalog-api:grpc:0", "http://catalog.test");

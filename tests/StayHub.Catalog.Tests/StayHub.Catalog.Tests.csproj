@@ -24,4 +24,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- Лаб. 09: спільний генератор тестових JWT -->
+  <ItemGroup>
+    <Compile Include="..\Shared\TestTokens.cs" Link="Shared\TestTokens.cs" />
+    <ProjectReference Include="..\..\src\StayHub.Security\StayHub.Security.csproj" />
+  </ItemGroup>
+
 </Project>

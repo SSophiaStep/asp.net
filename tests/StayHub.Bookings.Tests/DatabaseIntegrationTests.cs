@@ -1,3 +1,4 @@
+using StayHub.Bookings.Bll.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 using StayHub.Bookings.Bll.Dtos;
 using StayHub.Bookings.Bll.Services;
@@ -54,7 +55,7 @@ public class DatabaseIntegrationTests
 
         await using (var uow = new UnitOfWork(ConnectionString!))
         {
-            var service = new BookingService(uow, TestMapper.Create(), NullLogger<BookingService>.Instance);
+            var service = new BookingService(uow, TestMapper.Create(), NullLogger<BookingService>.Instance, new SystemCurrentUser());
 
             // номер 101 зайнятий BK-SEED-0001 з 20 по 23.12.2026
             await Assert.ThrowsAsync<BusinessConflictException>(() => service.CreateAsync(new CreateBookingDto

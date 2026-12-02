@@ -1,4 +1,6 @@
 using Grpc.Core;
+using Grpc.Core.Interceptors;
+using StayHub.Tests.Shared;
 using Grpc.Net.Client;
 using Google.Protobuf;
 using StayHub.Catalog.Grpc;
@@ -19,11 +21,30 @@ public class GrpcTests(ApiTests.Factory factory) : IClassFixture<ApiTests.Factor
     private static readonly Method<GetHotelsByIdsRequest, HotelsReply> GetHotelsByIds =
         Unary<GetHotelsByIdsRequest, HotelsReply>("GetHotelsByIds", HotelsReply.Parser);
 
-    private CallInvoker Invoker()
+    private CallInvoker Invoker(string? token = null)
     {
         var channel = GrpcChannel.ForAddress(factory.Server.BaseAddress,
             new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
-        return channel.CreateCallInvoker();
+        // Лаб. 09: gRPC-сервіс вимагає products:read — токен у метаданих Authorization (як від Aggregator)
+        return channel.CreateCallInvoker().Intercept(metadata =>
+        {
+            metadata.Add("Authorization", $"Bearer {token ?? TestTokens.Admin()}");
+            return metadata;
+        });
+    }
+
+    [Fact]
+    public async Task Call_without_products_read_permission_is_PermissionDenied_and_without_token_Unauthenticated()
+    {
+        var guestWithoutProducts = TestTokens.Create("no-perms", roles: ["Nobody"]);
+        var denied = await Assert.ThrowsAsync<RpcException>(() =>
+            Invoker(guestWithoutProducts).AsyncUnaryCall(GetHotel, null, new CallOptions(), new GetHotelRequest { Id = 1 }).ResponseAsync);
+        Assert.Equal(StatusCode.PermissionDenied, denied.StatusCode);
+
+        var channel = GrpcChannel.ForAddress(factory.Server.BaseAddress, new GrpcChannelOptions { HttpHandler = factory.Server.CreateHandler() });
+        var anonymous = await Assert.ThrowsAsync<RpcException>(() =>
+            channel.CreateCallInvoker().AsyncUnaryCall(GetHotel, null, new CallOptions(), new GetHotelRequest { Id = 1 }).ResponseAsync);
+        Assert.Equal(StatusCode.Unauthenticated, anonymous.StatusCode);
     }
 
     [Fact]
