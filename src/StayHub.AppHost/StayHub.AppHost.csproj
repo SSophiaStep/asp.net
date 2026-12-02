@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Sdk Name="Aspire.AppHost.Sdk" Version="9.5.2" />
+
+  <!-- Orchestrator платформи StayHub (Лаб. 05): лише конфігурація ресурсів, без бізнес-логіки.
+       Посилання тільки від AppHost до сервісів — сервіси про AppHost не знають. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsAspireHost>true</IsAspireHost>
+    <!-- Пароль SQL Server (параметр sql-password) зберігається в user secrets цього проєкту -->
+    <UserSecretsId>stayhub-bookings-apphost</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="9.5.2" />
+    <PackageReference Include="Aspire.Hosting.SqlServer" Version="9.5.2" />
+    <PackageReference Include="Aspire.Hosting.MongoDB" Version="9.5.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Мікросервіси Лаб. 02–04 -->
+    <ProjectReference Include="..\Services\Bookings\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj" />
+    <ProjectReference Include="..\Services\Catalog\StayHub.Catalog.Api\StayHub.Catalog.Api.csproj" />
+    <ProjectReference Include="..\Services\Reviews\StayHub.Reviews.WebApi\StayHub.Reviews.WebApi.csproj" />
+    <!-- Нові компоненти платформи -->
+    <ProjectReference Include="..\StayHub.Aggregator\StayHub.Aggregator.csproj" />
+    <ProjectReference Include="..\StayHub.ApiGateway\StayHub.ApiGateway.csproj" />
+  </ItemGroup>
+
+</Project>
