@@ -263,7 +263,15 @@ dotnet test
 | Aspire | `dotnet run --project src/StayHub.Bookings.AppHost` | у Dashboard `sql`, `BookingDb`, `booking-api` мають статус Running |
 | Swagger | `<url booking-api>/swagger` | усі ендпоінти з DTO і статусами |
 
-**Знімки екрана для здачі:** Swagger з переліком ендпоінтів і Aspire Dashboard з ресурсами в статусі Running.
+**Знімки екрана:**
+
+Aspire Dashboard — `sql`, `BookingDb`, `booking-api` у статусі Running:
+
+![Aspire Dashboard](docs/screenshots/aspire-dashboard.png)
+
+Swagger UI — перелік ендпоінтів:
+
+![Swagger](docs/screenshots/swagger.png)
 
 ## 10. Git
 
