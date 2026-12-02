@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Application (Use Cases): залежить ЛИШЕ від Domain. Інтерфейси читання оголошено тут, реалізація — в Infrastructure. -->
+  <ItemGroup>
+    <PackageReference Include="MediatR" Version="13.*" />
+    <PackageReference Include="FluentValidation" Version="11.11.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
+    <PackageReference Include="AutoMapper" Version="15.*" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StayHub.Reviews.Domain\StayHub.Reviews.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="StayHub.Reviews.Tests" />
+  </ItemGroup>
+</Project>

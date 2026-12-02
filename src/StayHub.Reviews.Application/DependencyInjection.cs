@@ -1,0 +1,38 @@
+using System.Reflection;
+using FluentValidation;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using StayHub.Reviews.Application.Common.Behaviors;
+
+namespace StayHub.Reviews.Application;
+
+public static class DependencyInjection
+{
+    /// <summary>MediatR (обробники + Pipeline Behaviors), валідатори FluentValidation, AutoMapper.</summary>
+    public static IServiceCollection AddApplication(this IServiceCollection services, IConfiguration config)
+    {
+        var assembly = Assembly.GetExecutingAssembly();
+        var licenseKey = config["LuckyPenny:LicenseKey"];
+        if (string.IsNullOrWhiteSpace(licenseKey)) licenseKey = null;   // порожній ключ = режим розробки (лише попередження в лог)
+
+        services.AddMediatR(cfg =>
+        {
+            cfg.LicenseKey = licenseKey;
+            cfg.RegisterServicesFromAssembly(assembly);
+            cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));              // 1 — зовнішній
+            cfg.AddOpenBehavior(typeof(UnhandledExceptionBehavior<,>));   // 2
+            cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));           // 3
+            cfg.AddOpenBehavior(typeof(PerformanceBehavior<,>));          // 4 — біля обробника
+        });
+
+        services.AddValidatorsFromAssembly(assembly);
+
+        services.AddAutoMapper(cfg =>
+        {
+            cfg.LicenseKey = licenseKey;
+            cfg.AddMaps(assembly);
+        });
+
+        return services;
+    }
+}
