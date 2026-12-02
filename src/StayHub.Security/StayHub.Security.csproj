@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Лаб. 09: спільна автентифікація й авторизація платформи — прийом JWT трьох видавців
+       (Auth Service / Duende IdentityServer / Keycloak), permission-based авторизація [RequirePermission]. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.20" />
+    <!-- Одна версія Microsoft.IdentityModel.* в усіх сервісах: AutoMapper тягне JsonWebTokens 8.x, а JwtBearer — Protocols 7.x;
+         суміш версій ламає завантаження JWKS (порожній набір ключів → "signature key was not found"). -->
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.14.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerGen" Version="6.9.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="6.9.0" />
+    <PackageReference Include="Aspire.Keycloak.Authentication" Version="9.5.2-preview.1.25522.3" />
+  </ItemGroup>
+
+</Project>
