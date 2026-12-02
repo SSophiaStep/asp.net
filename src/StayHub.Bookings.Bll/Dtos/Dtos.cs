@@ -130,7 +130,7 @@ public class BookingDto : BookingSummaryDto
     public string RowVersion { get; set; } = "";
 }
 
-public class CreateBookingDto : IValidatableObject
+public class CreateBookingDto
 {
     /// <summary>Існуючий гість. Або GuestId, або Guest (знайти за email / створити).</summary>
     [Range(1, long.MaxValue)]
@@ -150,18 +150,6 @@ public class CreateBookingDto : IValidatableObject
 
     [StringLength(1000)] public string? SpecialRequests { get; set; }
     [Phone, StringLength(30)] public string? ContactPhone { get; set; }
-
-    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
-    {
-        if ((GuestId is null) == (Guest is null))
-            yield return new ValidationResult("Specify exactly one of GuestId or Guest", [nameof(GuestId), nameof(Guest)]);
-
-        if (CheckInDate is not null && CheckOutDate is not null && CheckOutDate.Value.Date <= CheckInDate.Value.Date)
-            yield return new ValidationResult("CheckOutDate must be later than CheckInDate", [nameof(CheckOutDate)]);
-
-        if (RoomIds.Any(id => id <= 0))
-            yield return new ValidationResult("RoomIds must contain positive identifiers", [nameof(RoomIds)]);
-    }
 }
 
 public class ChangeStatusDto
@@ -229,5 +217,5 @@ public class PagedResultDto<T>
     public int Page { get; set; }
     public int PageSize { get; set; }
     public int TotalCount { get; set; }
-    public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
+    public int TotalPages { get; set; }
 }

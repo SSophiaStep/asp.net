@@ -29,7 +29,8 @@ public sealed class GuestService(IUnitOfWork uow, IMapper mapper, ILogger<GuestS
             Items = mapper.Map<List<GuestDto>>(result.Items),
             Page = result.Page,
             PageSize = result.PageSize,
-            TotalCount = result.TotalCount
+            TotalCount = result.TotalCount,
+            TotalPages = (int)Math.Ceiling(result.TotalCount / (double)result.PageSize)
         };
     }
 

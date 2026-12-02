@@ -39,7 +39,8 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
             Items = mapper.Map<List<BookingSummaryDto>>(page.Items),
             Page = page.Page,
             PageSize = page.PageSize,
-            TotalCount = page.TotalCount
+            TotalCount = page.TotalCount,
+            TotalPages = (int)Math.Ceiling(page.TotalCount / (double)page.PageSize)
         };
     }
 
@@ -55,6 +56,14 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
     /// </summary>
     public async Task<BookingDto> CreateAsync(CreateBookingDto input, CancellationToken ct = default)
     {
+        // бізнес-валідація вхідних даних, що стосується кількох полів (DTO — лише дані)
+        if ((input.GuestId is null) == (input.Guest is null))
+            throw new ValidationException("guestId", "Specify exactly one of GuestId or Guest");
+        if (input.CheckOutDate!.Value.Date <= input.CheckInDate!.Value.Date)
+            throw new ValidationException("checkOutDate", "CheckOutDate must be later than CheckInDate");
+        if (input.RoomIds.Any(id => id <= 0))
+            throw new ValidationException("roomIds", "RoomIds must contain positive identifiers");
+
         var roomIds = input.RoomIds.Distinct().ToList();
         long bookingId;
 
@@ -93,7 +102,19 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
                     SpecialRequests = input.SpecialRequests,
                     ContactPhone = input.ContactPhone
                 },
-                Rooms = roomIds.Select(id => new BookingRoom { RoomId = id }).ToList()
+                // ЗНІМОК (політика дублювання Лаб. 01): назва готелю/номера й ціна беруться з
+                // локальної копії Rooms на момент бронювання і більше не оновлюються.
+                // Процедура usp_Booking_Create записує той самий знімок у BookingRooms атомарно,
+                // під блокуванням, тому ціна не може змінитися між читанням і вставкою.
+                Rooms = rooms.Select(r => new BookingRoom
+                {
+                    RoomId = r.Id,
+                    HotelName = r.HotelName,
+                    RoomNumber = r.RoomNumber,
+                    RoomTypeName = r.RoomTypeName,
+                    PricePerNight = r.PricePerNight,
+                    Nights = (short)(input.CheckOutDate.Value.Date - input.CheckInDate.Value.Date).Days
+                }).ToList()
             };
             bookingId = await uow.Bookings.AddAsync(booking, ct);
 

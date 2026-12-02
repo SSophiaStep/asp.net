@@ -55,39 +55,51 @@ public class BookingsController(IBookingService bookings, IPaymentService paymen
     /// Необов'язковий заголовок If-Match: RowVersion з GET — захист від конкурентної зміни.
     /// </summary>
     [HttpPost("{id:long}/confirm")]
-    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<BookingDto>> Confirm(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
+    public async Task<IActionResult> Confirm(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
         CancellationToken ct)
-        => Ok(await bookings.ConfirmAsync(id, ifMatch, ct));
+    {
+        await bookings.ConfirmAsync(id, ifMatch, ct);
+        return NoContent();
+    }
 
     /// <summary>Скасувати (лише до оплати): Pending/Confirmed → Cancelled.</summary>
     [HttpPost("{id:long}/cancel")]
-    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<BookingDto>> Cancel(long id, [FromBody] ChangeStatusDto? input,
+    public async Task<IActionResult> Cancel(long id, [FromBody] ChangeStatusDto? input,
         [FromHeader(Name = "If-Match")] string? ifMatch, CancellationToken ct)
-        => Ok(await bookings.CancelAsync(id, input?.Reason, ifMatch, ct));
+    {
+        await bookings.CancelAsync(id, input?.Reason, ifMatch, ct);
+        return NoContent();
+    }
 
     /// <summary>Заселити: Paid → CheckedIn. Неоплачене бронювання — 409.</summary>
     [HttpPost("{id:long}/check-in")]
-    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<BookingDto>> CheckIn(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
+    public async Task<IActionResult> CheckIn(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
         CancellationToken ct)
-        => Ok(await bookings.CheckInAsync(id, ifMatch, ct));
+    {
+        await bookings.CheckInAsync(id, ifMatch, ct);
+        return NoContent();
+    }
 
     /// <summary>Виселити: CheckedIn → CheckedOut.</summary>
     [HttpPost("{id:long}/check-out")]
-    [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<BookingDto>> CheckOut(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
+    public async Task<IActionResult> CheckOut(long id, [FromHeader(Name = "If-Match")] string? ifMatch,
         CancellationToken ct)
-        => Ok(await bookings.CheckOutAsync(id, ifMatch, ct));
+    {
+        await bookings.CheckOutAsync(id, ifMatch, ct);
+        return NoContent();
+    }
 
     /// <summary>М'яке видалення (лише Cancelled або CheckedOut).</summary>
     [HttpDelete("{id:long}")]

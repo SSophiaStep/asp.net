@@ -144,4 +144,23 @@ public class BookingServiceTests
         await Assert.ThrowsAsync<BusinessConflictException>(() => _service.DeleteAsync(1));
         _db.Bookings.Verify(r => r.DeleteAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task Create_with_both_guest_and_guestId_throws_Validation_before_transaction()
+    {
+        var input = NewGuestBooking(302);
+        input.GuestId = 1;
+
+        await Assert.ThrowsAsync<ValidationException>(() => _service.CreateAsync(input));
+        _db.Uow.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_with_checkout_before_checkin_throws_Validation()
+    {
+        var input = NewGuestBooking(302);
+        input.CheckOutDate = input.CheckInDate!.Value.AddDays(-1);
+
+        await Assert.ThrowsAsync<ValidationException>(() => _service.CreateAsync(input));
+    }
 }

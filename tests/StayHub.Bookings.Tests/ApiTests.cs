@@ -75,6 +75,17 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
     }
 
     [Fact]
+    public async Task Confirm_returns_204_without_body()
+    {
+        _factory.Bookings.Setup(s => s.ConfirmAsync(5, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new BookingDto { Id = 5, Status = "Confirmed" });
+
+        var response = await _factory.CreateClient().PostAsync("/api/bookings/5/confirm", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Invalid_create_request_returns_400_before_service_call()
     {
         var response = await _factory.CreateClient().PostAsJsonAsync("/api/bookings", new

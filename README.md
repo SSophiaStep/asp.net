@@ -165,15 +165,15 @@ StayHub.Bookings.sln
 | `GET /api/bookings/{id}` | бронювання + деталі + номери + оплачено | 200, **404** |
 | `GET /api/bookings/{id}/history` | історія статусів | 200, 404 |
 | `POST /api/bookings` | **створити (транзакція)** | **201** + Location, 400, 404, **409** |
-| `POST /api/bookings/{id}/confirm` | Pending → Confirmed | 200, 404, **409** |
-| `POST /api/bookings/{id}/cancel` | → Cancelled (до оплати) | 200, 404, 409 |
-| `POST /api/bookings/{id}/check-in` | Paid → CheckedIn | 200, 404, 409 |
-| `POST /api/bookings/{id}/check-out` | CheckedIn → CheckedOut | 200, 404, 409 |
+| `POST /api/bookings/{id}/confirm` | Pending → Confirmed | **204**, 404, **409** |
+| `POST /api/bookings/{id}/cancel` | → Cancelled (до оплати) | **204**, 404, 409 |
+| `POST /api/bookings/{id}/check-in` | Paid → CheckedIn | **204**, 404, 409 |
+| `POST /api/bookings/{id}/check-out` | CheckedIn → CheckedOut | **204**, 404, 409 |
 | `DELETE /api/bookings/{id}` | м'яке видалення (Cancelled/CheckedOut) | 204, 404, 409 |
 | `GET /api/bookings/{id}/payments` | платежі | 200, 404 |
 | `POST /api/bookings/{id}/payments` | **оплатити (транзакція)**, заголовок `Idempotency-Key` | **201**, 200 (повтор), 400, 404, 409 |
 
-- Атрибутна маршрутизація, `ActionResult<T>`, `CreatedAtAction`.
+- Атрибутна маршрутизація, `ActionResult<T>`, `201 + Location` через `CreatedAtAction`, `204 No Content` для дій без тіла (зміни статусу, DELETE).
 - `CancellationToken` передається з контролера в BLL і DAL. Усі виклики БД асинхронні, `.Result` і `.Wait()` ніде не використовуються.
 - Винятки перетворює на статуси **один** глобальний обробник `DomainExceptionHandler` (`IExceptionHandler` + `AddProblemDetails`). Відповідь має формат `application/problem+json` (RFC 9457) з полем `traceId`.
 - Swagger UI відкривається за адресою **`/swagger`**, а корінь сайту `/` переадресовує туди.
