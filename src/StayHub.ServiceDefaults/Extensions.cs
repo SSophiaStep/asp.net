@@ -72,6 +72,7 @@ public static class Extensions
             .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
             .MinimumLevel.Override("Polly", LogEventLevel.Warning)
             .MinimumLevel.Override("Yarp", LogEventLevel.Warning)
+            .MinimumLevel.Override("Grpc", LogEventLevel.Warning)                // власний interceptor логує виклики
             .ReadFrom.Configuration(builder.Configuration)                       // перевизначення з appsettings
             .Enrich.FromLogContext()                                              // CorrelationId з middleware
             .Enrich.WithProperty("ServiceName", serviceName)
@@ -96,6 +97,7 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(m => m
                 .AddMeter(builder.Environment.ApplicationName)                    // власні метрики (Gateway)
+                .AddMeter("StayHub.*")                                            // метрики кешу (Лаб. 06) та інші власні
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())

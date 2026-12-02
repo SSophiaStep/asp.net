@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+// Контракт catalog-api для внутрішніх сервісів (Aggregator). Лише читання довідникових даних.
+// Номери полів НІКОЛИ не змінюються після публікації: саме вони визначають бінарний формат.
+// Нове поле — новий номер; видалене поле — `reserved`.
+option csharp_namespace = "StayHub.Catalog.Grpc";
+
+package stayhub.catalog.v1;
+
+// Читання каталогу готелів (дані беруться через кеш L1/L2, як і в REST API)
+service CatalogService {
+  // Готель з типами номерів. NOT_FOUND — якщо готелю немає, INVALID_ARGUMENT — якщо id <= 0.
+  rpc GetHotel (GetHotelRequest) returns (HotelReply);
+  // Кілька готелів одним викликом (для агрегації); відсутні id просто пропускаються.
+  rpc GetHotelsByIds (GetHotelsByIdsRequest) returns (HotelsReply);
+}
+
+message GetHotelRequest {
+  int32 id = 1;
+}
+
+message GetHotelsByIdsRequest {
+  repeated int32 ids = 1;
+}
+
+// Гроші без втрати точності: units + nanos (як google.type.Money), замість double
+message DecimalValue {
+  int64 units = 1;   // ціла частина
+  int32 nanos = 2;   // дробова частина × 10^9
+}
+
+message RoomTypeReply {
+  int32 id = 1;
+  string name = 2;
+  int32 capacity = 3;
+  DecimalValue base_price = 4;
+  string bed_type = 5;
+}
+
+message HotelReply {
+  int32 id = 1;
+  string name = 2;
+  string slug = 3;
+  string city = 4;
+  string address = 5;
+  int32 star_rating = 6;
+  bool is_published = 7;
+  repeated RoomTypeReply room_types = 8;
+}
+
+message HotelsReply {
+  repeated HotelReply hotels = 1;
+}

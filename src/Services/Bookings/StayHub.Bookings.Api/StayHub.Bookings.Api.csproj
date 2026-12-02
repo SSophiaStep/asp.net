@@ -17,4 +17,13 @@
     <ProjectReference Include="..\..\..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
   </ItemGroup>
 
+  <!-- Лаб. 06: gRPC-сервер (контракт Protos/bookings.proto) -->
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Protobuf Include="Protos\bookings.proto" GrpcServices="Server" />
+  </ItemGroup>
+
 </Project>

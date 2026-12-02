@@ -1,3 +1,5 @@
+using StayHub.Reviews.WebApi.Grpc;
+using StayHub.ServiceDefaults;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Microsoft.OpenApi.Models;
@@ -10,6 +12,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Лаб. 05: спільні налаштування платформи (Serilog, OpenTelemetry, health checks, service discovery)
 builder.AddServiceDefaults();
+
+// ---------- Лаб. 06: gRPC для внутрішніх викликів (окремий HTTP/2-endpoint) з interceptor логування
+builder.AddGrpcEndpoint();
+builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 
 // ---------- Кожен шар реєструє власні залежності
 builder.Services
@@ -52,6 +58,7 @@ app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Reviews API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
+app.MapGrpcService<ReviewsGrpcService>();                                  // Лаб. 06
 
 app.Run();
 

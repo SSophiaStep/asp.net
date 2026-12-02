@@ -1,3 +1,5 @@
+using StayHub.Bookings.Api.Grpc;
+using StayHub.ServiceDefaults;
 using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Serilog;
@@ -8,6 +10,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // ---------- Лаб. 05: спільні налаштування платформи (Serilog, OpenTelemetry, health checks, service discovery)
 builder.AddServiceDefaults();
+
+// ---------- Лаб. 06: gRPC для внутрішніх викликів (окремий HTTP/2-endpoint) з interceptor логування
+builder.AddGrpcEndpoint();
+builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 
 // ---------- Конфігурація: рядок підключення з appsettings.json,
 // перевизначається змінною оточення ConnectionStrings__BookingDb (так його передає й Aspire)
@@ -56,6 +62,7 @@ app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Booking API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
+app.MapGrpcService<BookingsGrpcService>();                                  // Лаб. 06
 
 app.Run();
 

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+// Контракт reviews-api для внутрішніх сервісів (Aggregator): рейтинг готелю і свіжі відгуки.
+// Номери полів не змінюються після публікації.
+option csharp_namespace = "StayHub.Reviews.Grpc";
+
+package stayhub.reviews.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service ReviewsService {
+  // Агрегований рейтинг готелю. NOT_FOUND — якщо опублікованих відгуків немає.
+  rpc GetHotelRating (HotelRequest) returns (HotelRatingReply);
+  // Останні опубліковані відгуки готелю (count: 1..20).
+  rpc GetLatestReviews (LatestReviewsRequest) returns (ReviewsReply);
+}
+
+message HotelRequest {
+  int64 hotel_id = 1;
+}
+
+message LatestReviewsRequest {
+  int64 hotel_id = 1;
+  int32 count = 2;
+}
+
+message HotelRatingReply {
+  int64 hotel_id = 1;
+  double average_rating = 2;
+  int32 reviews_count = 3;
+  map<string, double> sub_ratings = 4;
+}
+
+message ReviewItem {
+  string id = 1;                     // ObjectId як рядок
+  int64 hotel_id = 2;
+  string author_name = 3;
+  int32 rating = 4;
+  optional string title = 5;         // optional: відрізняємо «немає заголовка» від порожнього рядка
+  string text = 6;
+  int32 helpful_votes = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message ReviewsReply {
+  repeated ReviewItem items = 1;
+  int64 total_count = 2;
+}
