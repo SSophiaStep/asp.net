@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StayHub.Bookings.Bll.Abstractions;
+using StayHub.Bookings.Bll.Metrics;
 using StayHub.Bookings.Bll.Mapping;
 using StayHub.Bookings.Bll.Services;
 using StayHub.Bookings.Dal;
@@ -22,8 +23,12 @@ public static class BookingServicesRegistration
 
         services.AddScoped<IGuestService, GuestService>();
         services.AddScoped<IRoomService, RoomService>();
-        services.AddScoped<IBookingService, BookingService>();
-        services.AddScoped<IPaymentService, PaymentService>();
+        // Лаб. 07: бізнес-метрики — декоратори над сервісами Лаб. 02 (логіка не змінюється)
+        services.AddSingleton<BookingMetrics>();
+        services.AddScoped<BookingService>();
+        services.AddScoped<PaymentService>();
+        services.AddScoped<IBookingService, MeteredBookingService>();
+        services.AddScoped<IPaymentService, MeteredPaymentService>();
 
         services.AddAutoMapper(cfg =>
         {
