@@ -12,11 +12,13 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" Version="9.4.0" />
     <PackageReference Include="Aspire.Hosting.SqlServer" Version="9.4.0" />
+    <PackageReference Include="Aspire.Hosting.MongoDB" Version="9.4.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj" />
     <ProjectReference Include="..\StayHub.Catalog.Api\StayHub.Catalog.Api.csproj" />
+    <ProjectReference Include="..\StayHub.Reviews.WebApi\StayHub.Reviews.WebApi.csproj" />
   </ItemGroup>
 
 </Project>

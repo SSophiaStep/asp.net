@@ -4,6 +4,7 @@
 //
 //   booking-api  (Лаб. 02, ADO.NET + Dapper)  → база StayHub_Booking   (скрипти Лаб. 01)
 //   catalog-api  (Лаб. 03, EF Core Code-First) → база StayHub_CatalogEf (міграції EF + сідінг)
+//   reviews-api  (Лаб. 04, Clean Architecture + CQRS) → MongoDB, база StayHub_Reviews (індекси + сідінг)
 //
 // Варіант 2 (за замовчуванням): SQL Server у контейнері з volume.
 // Варіант 1: існуючий SQL Server — запустіть з UseExistingDatabase=true; рядки підключення
@@ -28,6 +29,11 @@ if (useExistingDatabase)
     builder.AddProject<Projects.StayHub_Catalog_Api>("catalog-api")
         .WithReference(catalogDb)
         .WithExternalHttpEndpoints();
+
+    // MongoDB: рядок підключення ConnectionStrings:ReviewsDb з appsettings.json AppHost
+    builder.AddProject<Projects.StayHub_Reviews_WebApi>("reviews-api")
+        .WithReference(builder.AddConnectionString("ReviewsDb"))
+        .WithExternalHttpEndpoints();
 }
 else
 {
@@ -48,6 +54,17 @@ else
     builder.AddProject<Projects.StayHub_Catalog_Api>("catalog-api")
         .WithReference(catalogDb)
         .WaitFor(catalogDb)
+        .WithExternalHttpEndpoints();
+
+    // MongoDB у контейнері; API створює індекси й сідить дані (IHostedService)
+    var mongo = builder.AddMongoDB("mongo")
+        .WithDataVolume("stayhub-reviews-mongodata")
+        .WithLifetime(ContainerLifetime.Persistent);
+    var reviewsDb = mongo.AddDatabase("ReviewsDb", databaseName: "StayHub_Reviews");
+
+    builder.AddProject<Projects.StayHub_Reviews_WebApi>("reviews-api")
+        .WithReference(reviewsDb)
+        .WaitFor(reviewsDb)
         .WithExternalHttpEndpoints();
 }
 
