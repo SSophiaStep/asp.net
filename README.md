@@ -10,7 +10,8 @@
 | 04 | Reviews API: Clean Architecture + CQRS (MediatR) + MongoDB | `lab-04` | [docs/lab-04/README.md](docs/lab-04/README.md) |
 | 05 | Мікросервісна платформа: .NET Aspire, YARP Gateway, Aggregator, OpenTelemetry, Serilog | `lab-05` | [docs/lab-05/README.md](docs/lab-05/README.md) |
 | 06 | gRPC-виклики та дворівневе кешування (Memory + Redis) | `lab-06` | [docs/lab-06/README.md](docs/lab-06/README.md) |
-| 07 | **Резильєнтність (Polly), бізнес-метрики та Health Checks** | `lab-07` | цей файл (нижче) |
+| 07 | Резильєнтність (Polly), бізнес-метрики та Health Checks | `lab-07` | [docs/lab-07/README.md](docs/lab-07/README.md) |
+| 08 | **Подієва мікросервісна архітектура з RabbitMQ** | `lab-08` | цей файл (нижче) |
 
 > З Лаб. 05 сервіси лежать у `src/Services/…`. Шляхи в документації попередніх лаб відповідають стану їхніх гілок.
 
@@ -18,143 +19,164 @@
 
 
 
-# Лаб. 07 — Резильєнтність, бізнес-метрики та Health Checks
 
-**Практичне заняття № 07.** Резильєнтність, метрики та Health Checks у мікросервісній архітектурі.
+# Лаб. 08 — Подієва архітектура з RabbitMQ
 
-Результат:
-- тимчасові збої поглинаються повторами, систематичні розмикають circuit breaker;
-- для критичних сервісів (bookings, catalog) і некритичного (reviews) діють різні політики;
-- недоступний Redis не ламає сервіс;
-- бізнес-операції видно в метриках;
-- кожен сервіс має liveness і readiness з деталями, а Dashboard показує стан усіх ресурсів.
+**Практичне заняття № 08.** Асинхронна подієва мікросервісна архітектура з брокером повідомлень.
 
-## 1. Resilience
+У Лаб. 01 для дубльованих полів визначено політику «оновлюється подіями з Каталогу». Тепер вона реалізована:
+- **catalog-api** (власник даних) публікує інтеграційні події;
+- **bookings-api** оновлює локальну копію довідника номерів `dbo.Rooms`, а знімки в оформлених бронюваннях `dbo.BookingRooms` не змінює;
+- **reviews-api** оновлює денормалізовану назву `hotelName` в усіх відгуках і обговореннях готелю.
 
-**Базова політика для всіх клієнтів** (ServiceDefaults → `ConfigureHttpClientDefaults`):
-- `AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods())` — POST/PUT/PATCH/DELETE не повторюються;
-- `SelectPipelineByAuthority()` — свій pipeline і circuit breaker на кожен сервіс;
-- обробник діє і для typed `HttpClient`, і для gRPC-клієнтів, бо вони створюються тією ж фабрикою.
+| Подія | Routing key | Хто публікує | Хто споживає | Що змінюється |
+|---|---|---|---|---|
+| `RoomTypePriceChangedEvent` | `room_type.price_changed` | catalog-api: `PUT /api/room-types/{id}/price` | bookings-api | `Rooms.PricePerNight` для номерів цього типу. `BookingRooms.PricePerNight` — ні, це знімок |
+| `HotelRenamedEvent` | `hotel.renamed` | catalog-api: `PUT /api/hotels/{id}`, коли змінилася назва | bookings-api, reviews-api | `Rooms.HotelName`; `hotelName` у `reviews` і `discussions` |
 
-**gRPC-клієнти Aggregator** (`src/StayHub.Aggregator/Resilience/ServicePolicies.cs`). Метод `AddResilientGrpcClient`:
-1. Retry за **gRPC-статусами** — `ConfigureChannel` → `ServiceConfig` / `MethodConfig` / `RetryPolicy`, `RetryableStatusCodes = { Unavailable, ResourceExhausted }`, експоненційний backoff з jitter. gRPC повертає помилки статусом у трейлерах з HTTP 200, тому HTTP-обробник їх не бачить.
-2. `RemoveAllResilienceHandlers()`, потім власний `AddStandardResilienceHandler()` — **без нашарування** на обробник зі ServiceDefaults.
-3. HTTP-повтори для gRPC вимкнені: усі gRPC-виклики — POST, `DisableForUnsafeHttpMethods`. Повтори не множаться з gRPC retry, а HTTP-обробник дає таймаути й circuit breaker.
-4. Circuit breaker логує переходи:
-   - `OnOpened` → Error `Circuit for reviews-api OPENED ...`;
-   - `OnHalfOpened` → Warning;
-   - `OnClosed` → Information.
-5. Дедлайн gRPC-виклику дорівнює загальному таймауту політики.
+## 1. Брокер і топологія
 
-**Обґрунтування параметрів:**
+**AppHost:**
 
-| Параметр | bookings-api, catalog-api (**критичні**) | reviews-api (**некритичний**) | Чому |
-|---|---|---|---|
-| gRPC `MaxAttempts` | 4 (backoff 0,2 → 2 с) | 2 (0,1 → 0,5 с) | без бронювання / готелю картки немає — варто зачекати; без відгуків буде часткова відповідь |
-| HTTP retry | 3 / 1 спроба для ідемпотентних, jitter, вимкнено для POST | 1 | для gRPC повторює gRPC retry |
-| Таймаут спроби | 2 с | 1 с | читання з кешу / індексу — десятки мс; 1–2 с покривають холодний старт |
-| Загальний таймаут = gRPC-дедлайн | 8 с | 3 с | ≈ спроба × спроби + затримки; некритичний «швидко здається» |
-| `FailureRatio` | 0,3 | 0,5 | критичний — чутливіший: краще швидко зупинити каскад |
-| `MinimumThroughput` | 5 | 4 | навчальний стенд з малим трафіком (за замовчуванням 100 не спрацює) |
-| `SamplingDuration` | 20 с | 10 с | ≥ 2 × таймаут спроби (вимога валідації Polly) |
-| `BreakDuration` | 15 с | 30 с | некритичний сервіс не «добиваємо», поки він відновлюється |
-
-**Redis — graceful degradation:**
-- catalog-api (`TwoLevelCache`, Лаб. 06): будь-яка помилка Redis перехоплюється й логується (`Distributed cache (L2) ... failed — Redis skipped ..., reading from database`), L2 вимикається на 30 с, читання йде з L1 і БД;
-- Aggregator (`AggregateCache`) працює так само;
-- таймаути Redis короткі (1–2 с), тож кеш не на критичному шляху.
-
-**Метрики resilience:** `AddMeter("Polly")` у ServiceDefaults. Доступні `resilience.polly.strategy.events` (тег `event.name`: `OnRetry`, `OnCircuitOpened`, `OnCircuitClosed`, `OnTimeout`), `resilience.polly.strategy.attempt.duration`, `resilience.polly.pipeline.duration`. Фільтр — `pipeline.name`.
-
-## 2. Бізнес-метрики
-
-Кожен клас метрик — Singleton, створений через `IMeterFactory`. Meter названо за сервісом і додано в ServiceDefaults (`AddMeter`). Лічильники зростають лише після успіху, тривалість пишеться для всіх виконань із тегом `status`.
-
-| Meter | Counter | Histogram (мс) | ObservableGauge |
-|---|---|---|---|
-| `StayHub.Bookings.Api` | `bookings.created` (`booking.status`, `booking.rooms`), `bookings.status_changed`, `payments.registered` (`payment.method`, `payment.replay`), `payments.amount` | `bookings.operation.duration` (`operation`, `status`) | `bookings.operations.in_flight` |
-| `StayHub.Catalog.Api` | `hotels.changed` (`change`), `room_types.price_changed` (`direction`) | `catalog.operation.duration` | `catalog.operations.in_flight` |
-| `StayHub.Reviews.Api` | `reviews.created` (`review.rating`, `review.verified`), `reviews.moderated` (`action`), `discussions.messages.posted` | `reviews.request.duration` (`request`, `kind`, `status`) | `reviews.requests.in_flight` |
-| `StayHub.Aggregator` | `aggregator.requests` (`endpoint`, `result`), `aggregator.partial_responses` (`service`) | `aggregator.request.duration` | `aggregator.requests.in_flight` |
-| `StayHub.Catalog.Cache` (Лаб. 06) | `cache.hits`, `cache.misses` (`cache.level`) | `cache.operation.duration` | `cache.l1.entries`, `cache.l1.size` |
-
-Метрики додано без змін бізнес-логіки:
-- bookings і catalog — декоратори `MeteredBookingService`, `MeteredPaymentService`, `MeteredHotelService`, `MeteredRoomTypeService`;
-- reviews — `MetricsBehavior` у конвеєрі MediatR.
-
-**Кардинальність:** теги беруться лише з малих наборів значень (статуси, операції, способи оплати, рейтинг 1..5). Ідентифікаторів бронювань, гостей чи запитів у тегах немає.
-
-## 3. Health checks
-
-| Сервіс | Перевірка | Статус збою | Теги |
-|---|---|---|---|
-| bookings-api | `bookings-db` — SQL Server `SELECT 1`, таймаут 5 с (з'єднання 3 с) | Unhealthy | `database`, `sql`, `ready` |
-| catalog-api | `catalog-db` — SQL Server `SELECT 1` | Unhealthy | `database`, `sql`, `ready` |
-| catalog-api | `redis-cache` — Redis `PING`, 3 с | **Degraded** | `cache`, `redis`, `ready` |
-| catalog-api | `catalog-cache` — статистика L1 (hits, misses, hitRatio) і стан L2 | Degraded | `cache` |
-| reviews-api | `reviews-db` — MongoDB `ping`, 5 с | Unhealthy | `database`, `mongodb`, `ready` |
-| aggregator | `bookings-api`, `catalog-api` — gRPC `grpc.health.v1.Health/Check`, дедлайн 2 с | Unhealthy | `grpc`, `downstream`, `ready` |
-| aggregator | `reviews-api` — те саме | **Degraded** (некритичний) | `grpc`, `downstream`, `ready` |
-| aggregator | `redis-cache` | Degraded | `cache`, `redis`, `ready` |
-| усі | `self` | — | `live` |
-
-- Сервіси підтримують стандартний **gRPC Health Checking Protocol**: `AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains("ready")))` + `MapGrpcHealthChecksService()`. Aggregator перевіряє їх власним `GrpcServiceHealthCheck` через `Health.HealthClient`.
-- Вбудовані health checks Aspire-інтеграції Redis вимкнено (`DisableHealthChecks`), бо вони дали б Unhealthy.
-
-**Endpoints** (ServiceDefaults, **в усіх середовищах** — знадобляться пробам Kubernetes у Лаб. 10):
-
-| Endpoint | Що перевіряє | Кому |
-|---|---|---|
-| `/health/live` (і `/alive`) | лише процес (тег `live`), < 100 мс | liveness: збій → перезапуск |
-| `/health/ready` | залежності з тегом `ready`, JSON з деталями | readiness: збій → виключення з балансування |
-| `/health` | усі перевірки, JSON | AppHost: `WithHttpHealthCheck("/health")` → статус у Dashboard, `WaitFor` чекає Healthy |
-
-Приклад відповіді `/health/ready` catalog-api при зупиненому Redis (HTTP 200):
-
-```json
-{ "status": "Degraded", "totalDurationMs": 3004.1,
-  "checks": [ { "name": "catalog-db", "status": "Healthy", "tags": ["database","sql","ready"] },
-              { "name": "redis-cache", "status": "Degraded", "tags": ["cache","redis","ready"] } ] }
+```csharp
+var rabbit = builder.AddRabbitMQ("messaging")
+    .WithDataVolume("stayhub-rabbitmq-data")   // черги й persistent-повідомлення між перезапусками
+    .WithManagementPlugin()                    // Management UI (15672)
+    .WithLifetime(ContainerLifetime.Persistent);
+catalog.WithReference(rabbit).WaitFor(rabbit);   // publisher
+bookings.WithReference(rabbit).WaitFor(rabbit);  // consumer
+reviews.WithReference(rabbit).WaitFor(rabbit);   // consumer
 ```
 
-## 4. Перевірка
+Логін і пароль Management UI — у Dashboard: ресурс `messaging` → Parameters / Environment.
 
-Перевірено на запущеній платформі (AppHost):
+**Підключення** — `builder.AddEventBus()` у бібліотеці `src/StayHub.Messaging`:
+- `builder.AddRabbitMQClient("messaging")` з пакета **Aspire.RabbitMQ.Client.v7** (RabbitMQ.Client **7.x**, асинхронний `IChannel`) реєструє `IConnection` (singleton) і health check;
+- вбудоване трасування клієнта вимкнено, бо контекст передається вручну (розділ 4).
+
+**Топологія** (`CatalogTopology`) оголошується в коді під час старту. Повторне оголошення безпечне.
+
+```
+catalog-events (topic, durable)
+  ├─ room_type.*    → bookings.catalog-sync ─ x-dead-letter-exchange ─┐
+  ├─ hotel.renamed  → bookings.catalog-sync                            ├─► catalog-events.dlx (direct)
+  └─ hotel.renamed  → reviews.catalog-sync  ─ x-dead-letter-exchange ─┘      ├─ bookings.catalog-sync → bookings.catalog-sync.dlq
+                                                                              └─ reviews.catalog-sync  → reviews.catalog-sync.dlq
+```
+
+- Окрема durable-черга на кожен сервіс-споживач: подія доходить до всіх сервісів (fan-out), а репліки одного сервісу ділять чергу між собою (competing consumers).
+- DLX типу `direct`, `x-dead-letter-routing-key` дорівнює імені черги, тож відхилене повідомлення потрапляє лише в DLQ своєї черги.
+
+## 2. Публікація
+
+**Події** (`IntegrationEvents.cs`):
+- незмінні `record`, назви в минулому часі;
+- базовий `IntegrationEvent`: `EventId` (ідемпотентність), `OccurredAt`, `CorrelationId`, `SchemaVersion`;
+- події самодостатні: споживач не звертається до Каталогу по додаткові дані.
+
+**`RabbitMqEventPublisher`:**
+- JSON у camelCase (`System.Text.Json`, той самий `MessagingJson.Options` у publisher і consumer);
+- `BasicProperties`: `Persistent = true`, `ContentType = application/json`, `MessageId = EventId`, `Type = назва події`;
+- заголовки `x-correlation-id`, `x-schema-version` і `traceparent`;
+- канал із **publisher confirms**;
+- кожна публікація логується: `Published {EventType} {EventId} to {Exchange}/{RoutingKey}`.
+
+**Після збереження в БД.** У catalog-api публікацію робить декоратор `PublishingHotelService` / `PublishingRoomTypeService`. Ланцюг: метрики → **події** → кеш → BLL (`SaveChanges`).
+- Подія відправляється лише після успішного `SaveChanges`; якщо збереження впало, події немає.
+- Якщо після збереження недоступний брокер, запит не провалюється, а втрата події логується як Error.
+- Повну гарантію дав би **Transactional Outbox** (як `IntegrationEventLogEF` в eShop) — подія в таблиці тієї ж транзакції плюс фоновий publisher. У цій роботі не реалізований.
+
+## 3. Споживання
+
+`EventConsumer` (BackgroundService, `src/StayHub.Messaging/EventConsumer.cs`):
+1. Створює `IChannel`, оголошує свою чергу з DLX і DLQ, `BasicQosAsync(prefetchCount: 10)`.
+2. `AsyncEventingBasicConsumer`, `BasicConsumeAsync(autoAck: false)`; коректна зупинка за `stoppingToken`, канал закривається в `StopAsync`.
+3. Тип події береться з `BasicProperties.Type`, далі десеріалізація і **окремий обробник у scope повідомлення** (`IIntegrationEventHandler<T>`).
+4. Рішення (`DeliveryPolicy`):
+
+| Ситуація | Дія |
+|---|---|
+| успіх | `BasicAckAsync` |
+| тимчасовий збій (БД, таймаут) | копія повідомлення з `x-retry-count + 1` публікується знову, оригінал підтверджується; **максимум 3 повтори** |
+| вичерпані повтори | `BasicNackAsync(requeue: false)` → DLX → DLQ |
+| некоректний JSON, невідомий тип, непідтримувана `x-schema-version` | одразу DLQ: від повтору це не зникне |
+
+Чому повторна публікація, а не `requeue: true`: повернене в чергу повідомлення приходить без змін, тож заголовок-лічильник змінити неможливо.
+
+**Реєстрація** (bookings-api):
+
+```csharp
+builder.AddEventBus();
+builder.AddEventConsumer(CatalogTopology.BookingsSync, routes => routes
+    .On<RoomTypePriceChangedEvent, RoomTypePriceChangedHandler>()
+    .On<HotelRenamedEvent, HotelRenamedHandler>());
+```
+
+**Ідемпотентність і порядок подій:**
+- **bookings-api** (`CatalogSyncRepository`):
+  - `INSERT dbo.ProcessedEvents (EventId PK)` і `UPDATE dbo.Rooms` виконуються **в одній транзакції**;
+  - порушення ключа 2627 означає дублікат: відкат і пропуск;
+  - `UPDATE ... WHERE SyncedAt < @OccurredAt` — старіша подія, що прийшла пізніше, не перезапише новіші дані.
+- **reviews-api** (`HotelRenamedHandler`): MongoDB у dev-контейнері працює без replica set, тож multi-document транзакцій немає. Тому:
+  - перевірка `processed_events` (унікальний `_id = EventId`);
+  - `UpdateMany` з умовою `hotelNameSyncedAt < OccurredAt` — сам по собі ідемпотентний і захищає від порядку;
+  - запис `EventId`;
+  - якщо падіння сталося між кроками, повторна доставка безпечно повторить оновлення.
+
+## 4. Трасування через брокер
+
+`TracePropagation` (ActivitySource `StayHub.Messaging`, підключений у ServiceDefaults):
+- **publisher** створює span `catalog-events publish` (`ActivityKind.Producer`) і записує `traceparent` / `tracestate` у заголовки (W3C, `TraceContextPropagator`);
+- **consumer** читає контекст із заголовків (значення приходять як `byte[]`) і створює span `bookings.catalog-sync process` (`ActivityKind.Consumer`) як нащадка;
+- теги: `messaging.system`, `messaging.destination.name`, `messaging.message.id`, `stayhub.event.type`, `messaging.outcome`.
+
+У результаті один trace: `PUT /api/room-types/1/price` (catalog-api) → `SELECT/UPDATE` → `catalog-events publish` → `bookings.catalog-sync process` (bookings-api) → `INSERT ProcessedEvents` / `UPDATE Rooms`. Паралельно йде `reviews.catalog-sync process` (reviews-api) → MongoDB `update`.
+
+**Логи й метрики:**
+- кожна обробка, повтор і DLQ логуються з `EventId`, `EventType`, `CorrelationId`, `Queue` і бізнес-контекстом (тіло події, id готелю й типу номера); збої — з повним stack trace;
+- метрики (Meter `StayHub.Messaging`): `messaging.messages.processed` (теги `queue`, `event.type`, `outcome`) і gauge `messaging.dlq.depth`.
+
+## 5. Перевірка
+
+Перевірено на запущеній платформі (AppHost + RabbitMQ 4.1):
 
 | Сценарій | Результат |
 |---|---|
-| Усі ресурси запущені | `/health/ready`: bookings, catalog, reviews, aggregator — `Healthy` |
-| Зупинено Redis | catalog `/health/ready` → **200 Degraded** (`redis-cache: Degraded`), `GET /api/hotels/4` → 200 |
-| Зупинено SQL Server | bookings `/health/live` → **200**, `/health/ready` → **503** за 3 с |
-| Зупинено reviews-api | перший запит до aggregator — 200 з `warnings` за 2,2 с (повтор + таймаут); після серії збоїв circuit breaker розімкнений — наступні запити 200 з `warnings` за 13–45 мс без звернень до reviews-api |
+| Management UI | exchanges `catalog-events` (topic), `catalog-events.dlx` (direct); черги `bookings.catalog-sync`, `reviews.catalog-sync` (по 1 consumer, аргументи `x-dead-letter-*`) і їхні `.dlq` |
+| `PUT /api/room-types/1/price` 1800 → 1950 | за кілька секунд `dbo.Rooms` (101, 102) = **1950**, а `BookingRooms.PricePerNight` лишився **1800** |
+| перейменування готелю 1 | `Rooms.HotelName` і `hotelName` у відгуках оновлено; `BookingRooms.HotelName` — знімок, не змінено |
+| та сама подія двічі (однаковий `EventId`) | одна обробка: у `ProcessedEvents` 1 запис, дані змінено один раз |
+| `{not json` через Management UI | повідомлення в `bookings.catalog-sync.dlq` і `reviews.catalog-sync.dlq` |
+| SQL Server зупинено під час обробки | 3 повтори (`x-retry-count = 3`), потім DLQ із заголовком `x-death: rejected` |
+| bookings-api зупинено, ціну змінено двічі | 2 повідомлення чекають у durable-черзі; після запуску обробляються |
 
-**Тести** (`tests/StayHub.Platform.Tests/ResilienceTests.cs`, `AggregatorApiTests.cs`):
-- два тимчасові `Unavailable` поглинаються gRPC retry (3 спроби, клієнт без попереджень);
-- circuit breaker reviews-api розмикається й далі не викликає сервіс;
-- політики відповідають критичності, таймаути валідні;
-- `aggregator.requests` (`complete` / `partial` / `not_found`), `aggregator.partial_responses`, тривалість для успіху й 404 (`MetricCollector`);
-- `/health/ready` з JSON по кожній залежності; reviews-api недоступний → Degraded (200), catalog-api недоступний → Unhealthy (503), `/health/live` → 200.
+**Тести:**
+- `tests/StayHub.Platform.Tests/MessagingTests.cs`:
+  - події: `with` зберігає тип, camelCase, порівняння за значенням;
+  - рішення ack / retry / DLQ;
+  - `traceparent` проходить через «брокер» (той самий TraceId, span Consumer);
+  - топологія;
+  - **з реальним RabbitMQ** (`STAYHUB_TEST_RABBIT`): publish → consume, 1 + 3 спроби → DLQ, некоректний JSON → одразу DLQ;
+- `tests/StayHub.Bookings.Tests/CatalogSyncTests.cs` (`STAYHUB_TEST_DB`): копія оновлюється один раз, знімок бронювання не змінюється, старіша подія ігнорується;
+- `tests/StayHub.Reviews.Tests/HotelRenamedHandlerTests.cs` (`STAYHUB_TEST_MONGO`): назва оновлюється в усіх відгуках готелю, дублікат і старіша подія ігноруються.
 
-**Скріншоти** (`docs/screenshots/lab-07/`):
+**Скріншоти** (`docs/screenshots/lab-08/`):
 
-![OnRetry / OnCircuitOpened](docs/screenshots/lab-07/polly-events.png)
+![Management UI: exchanges і черги](docs/screenshots/lab-08/rabbitmq-queues.png)
 
-![Бізнес-метрика](docs/screenshots/lab-07/business-metric.png)
+![Trace HTTP → Publish → Consume → DB](docs/screenshots/lab-08/trace-event-flow.png)
 
-![/health/ready Degraded при зупиненому Redis](docs/screenshots/lab-07/ready-degraded.png)
+![Повідомлення в DLQ](docs/screenshots/lab-08/dlq-message.png)
 
-![Resources зі статусами](docs/screenshots/lab-07/resources.png)
+## 6. Контрольні питання (коротко)
 
-## 5. Контрольні питання (коротко)
-
-- **Standard Resilience Handler.** Від зовнішньої стратегії до внутрішньої: rate limiter → загальний таймаут → retry → circuit breaker → таймаут спроби.
-- **Jitter.** Випадкове зміщення затримок розносить повтори клієнтів у часі, тож сервіс після збою не отримує всі повтори одночасно (thundering herd).
-- **Circuit breaker:**
-  - стандартні налаштування — 10 % збоїв при ≥ 100 запитах за 30 с, розімкнений 5 с; змінюються під SLA і трафік;
-  - стани: Closed → (поріг збоїв) → Open → (BreakDuration) → Half-Open → пробний запит → Closed або знову Open.
-- **gRPC і HTTP-retry.** Статус gRPC приходить у трейлерах з HTTP 200, тому потрібна retry-політика каналу gRPC.
-- **Повторний AddStandardResilienceHandler.** Обробники нашаруються: повтори множаться, а таймаути конфліктують. Спершу `RemoveAllResilienceHandlers`.
-- **Counter, Histogram, Gauge.** Counter — накопичення подій; Histogram — розподіл значень (затримки); Gauge — знімок поточного стану.
-- **Кардинальність.** Кожна комбінація тегів — окремий часовий ряд. Id користувача в тегах дасть мільйони рядів.
-- **Liveness і readiness.** Liveness перевіряє, чи живий процес (збій → перезапуск). Readiness перевіряє, чи можна давати трафік (збій → виключення з балансування).
-- **Redis Degraded.** Кеш необов'язковий, і сервіс працює з БД. Unhealthy без потреби вимкнув би сервіс із балансування.
+- **gRPC чи події.** gRPC — коли відповідь потрібна зараз (Aggregator). Події — коли достатньо повідомити факт: сервіси розв'язані, споживач може бути тимчасово недоступний.
+- **Eventual consistency.** Копії стають узгодженими не миттєво, а після обробки події. Джерело істини лишається в Каталогу.
+- **Незмінні й самодостатні події.** Подія — факт, що вже стався. Споживачі обробляють її незалежно і не залежать від доступності Каталогу.
+- **Publish-subscribe.** Exchange маршрутизує повідомлення за routing key у черги через bindings. Кожен сервіс має свою чергу.
+- **Ідемпотентність.** Доставка at-least-once, тож та сама подія може прийти двічі.
+- **Публікація після збереження.** Спершу `SaveChanges`, потім подія. Від втрати між ними захищає Transactional Outbox.
+- **DLX.** Туди йдуть повідомлення, відхилені `Nack(requeue: false)`, з вичерпаними спробами або непридатні до обробки.
+- **Повтор через повторну публікацію.** `requeue` не дає змінити заголовок-лічильник.
+- **Трасування через брокер.** `traceparent` у заголовках повідомлення.
+- **Retry чи DLQ.** Тимчасовий збій (БД, мережа) варто повторити. Постійний (некоректні дані) — одразу в DLQ.

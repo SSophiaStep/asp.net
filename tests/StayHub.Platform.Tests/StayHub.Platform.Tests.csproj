@@ -10,12 +10,14 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.Testing" Version="9.0.0" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
   </ItemGroup>
   <ItemGroup>
     <!-- Обидва проєкти мають top-level Program → аліаси, щоб розрізнити їх у WebApplicationFactory -->
     <ProjectReference Include="..\..\src\StayHub.Aggregator\StayHub.Aggregator.csproj" Aliases="aggregator" />
     <ProjectReference Include="..\..\src\StayHub.ApiGateway\StayHub.ApiGateway.csproj" Aliases="gateway" />
     <ProjectReference Include="..\..\src\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\..\src\StayHub.Messaging\StayHub.Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
