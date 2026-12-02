@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Aggregator Pattern: паралельно опитує bookings-api, catalog-api і reviews-api
+       та повертає одну консолідовану відповідь (картка бронювання / огляд готелю). -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
