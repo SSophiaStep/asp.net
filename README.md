@@ -290,7 +290,9 @@ $env:STAYHUB_TEST_MONGO = "mongodb://localhost:27017"; dotnet test tests/StayHub
 
 ![Індекси](docs/screenshots/lab-04/indexes.png)
 
-![Валідація до обробника](docs/screenshots/lab-04/validation-pipeline.png)
+![rating = 10 → 400 ValidationProblemDetails](docs/screenshots/lab-04/validation-400.png)
+
+![Лог: запит відхилено ValidationBehavior](docs/screenshots/lab-04/validation-log.png)
 
 ![PUT з If-Match "0" → 200, version 1](docs/screenshots/lab-04/update-200.png)
 
