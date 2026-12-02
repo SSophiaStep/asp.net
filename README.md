@@ -114,7 +114,7 @@
 ```json
 { "status": "Degraded", "totalDurationMs": 3004.1,
   "checks": [ { "name": "catalog-db", "status": "Healthy", "tags": ["database","sql","ready"] },
-              { "name": "redis-cache", "status": "Degraded", "error": "RedisConnectionException", "tags": ["cache","redis","ready"] } ] }
+              { "name": "redis-cache", "status": "Degraded", "tags": ["cache","redis","ready"] } ] }
 ```
 
 ## 4. Перевірка
