@@ -148,7 +148,7 @@ builder.AddEventConsumer(CatalogTopology.BookingsSync, routes => routes
 | та сама подія двічі (однаковий `EventId`) | одна обробка: у `ProcessedEvents` 1 запис, дані змінено один раз |
 | `{not json` через Management UI | повідомлення в `bookings.catalog-sync.dlq` і `reviews.catalog-sync.dlq` |
 | SQL Server зупинено під час обробки | 3 повтори (`x-retry-count = 3`), потім DLQ із заголовком `x-death: rejected` |
-| bookings-api зупинено, ціну змінено двічі | 2 повідомлення чекають у durable-черзі; після запуску обробляються |
+| bookings-api зупинено, ціну змінено двічі | 2 повідомлення чекають у durable-черзі `bookings.catalog-sync` (consumers = 0) і не губляться; після запуску сервісу consumer їх обробить (durable-черга + ручний ack) |
 
 **Тести:**
 - `tests/StayHub.Platform.Tests/MessagingTests.cs`:
