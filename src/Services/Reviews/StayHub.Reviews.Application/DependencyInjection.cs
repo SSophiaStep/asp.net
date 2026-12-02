@@ -19,7 +19,8 @@ public static class DependencyInjection
         {
             cfg.LicenseKey = licenseKey;
             cfg.RegisterServicesFromAssembly(assembly);
-            cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));              // 1 — зовнішній
+            cfg.AddOpenBehavior(typeof(TracingBehavior<,>));              // 0 — span на весь запит (Лаб. 05)
+            cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));              // 1
             cfg.AddOpenBehavior(typeof(UnhandledExceptionBehavior<,>));   // 2
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));           // 3
             cfg.AddOpenBehavior(typeof(PerformanceBehavior<,>));          // 4 — біля обробника

@@ -100,7 +100,8 @@ public static class Extensions
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation())
             .WithTracing(t => t
-                .AddSource(builder.Environment.ApplicationName)                   // власні spans бізнес-операцій
+                .AddSource(builder.Environment.ApplicationName)                   // власні spans (Aggregator)
+                .AddSource("StayHub.*")                                           // spans бізнес-операцій сервісів
                 .AddSource(MongoDbActivitySource)                                 // MongoDB (Reviews)
                 .AddSource("Yarp.ReverseProxy")                                   // проксування в Gateway
                 .AddAspNetCoreInstrumentation(o =>

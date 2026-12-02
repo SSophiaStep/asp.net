@@ -56,6 +56,9 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
     /// </summary>
     public async Task<BookingDto> CreateAsync(CreateBookingDto input, CancellationToken ct = default)
     {
+        using var activity = Telemetry.Source.StartActivity("Booking.Create");
+        activity?.SetTag("booking.rooms_count", input.RoomIds.Count);
+
         // бізнес-валідація вхідних даних, що стосується кількох полів (DTO — лише дані)
         if ((input.GuestId is null) == (input.Guest is null))
             throw new ValidationException("guestId", "Specify exactly one of GuestId or Guest");
@@ -215,6 +218,10 @@ public sealed class BookingService(IUnitOfWork uow, IMapper mapper, ILogger<Book
     private async Task<BookingDto> ChangeStatusAsync(long id, string target, string? reason, string? expectedRowVersion,
         CancellationToken ct)
     {
+        using var activity = Telemetry.Source.StartActivity("Booking.ChangeStatus");
+        activity?.SetTag("booking.id", id);
+        activity?.SetTag("booking.target_status", target);
+
         // процедура usp_Booking_ChangeStatus ще раз перевіряє перехід і RowVersion в явній транзакції
         await uow.Bookings.ChangeStatusAsync(id, target, "api", reason, RowVersionToken.Parse(expectedRowVersion), ct);
         logger.LogInformation("Booking {BookingId} status changed to {Status}", id, target);

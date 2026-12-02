@@ -46,6 +46,9 @@ public sealed class RoomTypeService(IUnitOfWork uow, IMapper mapper, ILogger<Roo
 
     public async Task<RoomTypeDto> ChangePriceAsync(int id, ChangePriceDto input, CancellationToken ct = default)
     {
+        using var activity = Telemetry.Source.StartActivity("RoomType.ChangePrice");
+        activity?.SetTag("room_type.id", id);
+
         var roomType = await uow.RoomTypes.GetWithAmenitiesAsync(id, ct)
                        ?? throw EntityNotFoundException.For<RoomType>(id);
 

@@ -164,6 +164,13 @@ CorrelationId — бізнес-ідентифікатор звернення: й
 | `builder.AddServiceDefaults()` + `app.MapDefaultEndpoints()`; прибрано власний `UseSerilog` і власний `CorrelationIdMiddleware` (тепер у ServiceDefaults) | `Program.cs` |
 | `Microsoft.EntityFrameworkCore.Database.Command: Information` (SQL-команди для демо Лаб. 03) — тепер у конфігурації, а не в коді | `appsettings*.json` catalog-api |
 | підписка драйвера MongoDB на трасування (`DiagnosticsActivityEventSubscriber`) | `MongoDbContext` reviews-api |
+| `ActivitySource` для бізнес-операцій (лише spans, логіка без змін) | `Telemetry.cs` + сервіси BLL, `TracingBehavior` reviews-api |
+
+**Власні spans бізнес-операцій** (`ActivitySource`, ServiceDefaults підписується на `StayHub.*`; теги — лише ідентифікатори й статуси, без персональних даних):
+- bookings-api: `Booking.Create`, `Booking.ChangeStatus`, `Payment.Register`;
+- catalog-api: `Hotel.Create`, `Hotel.Update`, `RoomType.ChangePrice`;
+- reviews-api: `TracingBehavior` у конвеєрі MediatR — span `Command …` / `Query …` на кожен запит;
+- aggregator: `AggregateBookingCard`, `AggregateHotelOverview`.
 
 Бізнес-події сервіси вже логують структуровано, наприклад:
 - `Booking {BookingId} status changed to {Status}`;

@@ -102,3 +102,29 @@ public sealed class PerformanceBehavior<TRequest, TResponse>(ILogger<Performance
         return response;
     }
 }
+
+/// <summary>
+/// 0. Лаб. 05: span OpenTelemetry на кожну команду/запит (ActivitySource "StayHub.Reviews").
+/// У trace видно, яка бізнес-операція виконувалась і чи завершилась вона помилкою.
+/// </summary>
+public sealed class TracingBehavior<TRequest, TResponse> : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    public static readonly ActivitySource Source = new("StayHub.Reviews");
+
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken ct)
+    {
+        var name = typeof(TRequest).Name;
+        using var activity = Source.StartActivity(name.EndsWith("Command") ? $"Command {name}" : $"Query {name}");
+        activity?.SetTag("mediatr.request", name);
+        try
+        {
+            return await next();
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            throw;
+        }
+    }
+}

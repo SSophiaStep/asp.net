@@ -29,6 +29,10 @@ public sealed class PaymentService(IUnitOfWork uow, IMapper mapper, ILogger<Paym
     public async Task<PaymentResultDto> PayAsync(long bookingId, CreatePaymentDto input, string? idempotencyKey,
         CancellationToken ct = default)
     {
+        using var activity = Telemetry.Source.StartActivity("Payment.Register");
+        activity?.SetTag("booking.id", bookingId);
+        activity?.SetTag("payment.idempotent", idempotencyKey is not null);
+
         if (idempotencyKey is { Length: > 100 })
             throw new ValidationException("Idempotency-Key", "Idempotency-Key must be at most 100 characters");
 

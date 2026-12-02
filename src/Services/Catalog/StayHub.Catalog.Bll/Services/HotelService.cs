@@ -41,6 +41,9 @@ public sealed class HotelService(IUnitOfWork uow, IMapper mapper, ILogger<HotelS
 
     public async Task<HotelDetailsDto> CreateAsync(CreateHotelDto input, CancellationToken ct = default)
     {
+        using var activity = Telemetry.Source.StartActivity("Hotel.Create");
+        activity?.SetTag("hotel.slug", input.Slug);
+
         if (await uow.Hotels.ExistsBySlugAsync(input.Slug, ct: ct))
             throw new ConflictException($"Hotel with slug '{input.Slug}' already exists");
 
@@ -56,6 +59,9 @@ public sealed class HotelService(IUnitOfWork uow, IMapper mapper, ILogger<HotelS
 
     public async Task<HotelDetailsDto> UpdateAsync(int id, UpdateHotelDto input, CancellationToken ct = default)
     {
+        using var activity = Telemetry.Source.StartActivity("Hotel.Update");
+        activity?.SetTag("hotel.id", id);
+
         var hotel = await uow.Hotels.GetWithDetailsAsync(id, asTracking: true, ct)
                     ?? throw EntityNotFoundException.For<Hotel>(id);
 
