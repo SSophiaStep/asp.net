@@ -7,293 +7,289 @@
 | 01 | Проєктування баз даних для мікросервісної архітектури (3 БД: Booking, Catalog, Reviews) | `lab-01` | [docs/lab-01/README.md](docs/lab-01/README.md) |
 | 02 | Booking API: тришарова архітектура на ADO.NET та Dapper + .NET Aspire | `lab-02` | [docs/lab-02/README.md](docs/lab-02/README.md) |
 | 03 | Catalog API: тришарова архітектура на EF Core (Code-First) | `lab-03` | [docs/lab-03/README.md](docs/lab-03/README.md) |
-| 04 | **Reviews API: Clean Architecture + CQRS (MediatR) + MongoDB** | `lab-04` | цей файл (нижче) |
+| 04 | Reviews API: Clean Architecture + CQRS (MediatR) + MongoDB | `lab-04` | [docs/lab-04/README.md](docs/lab-04/README.md) |
+| 05 | **Мікросервісна платформа: .NET Aspire, YARP Gateway, Aggregator, OpenTelemetry, Serilog** | `lab-05` | цей файл (нижче) |
+
+> З Лаб. 05 сервіси лежать у `src/Services/…`. Шляхи в документації Лаб. 02–04 відповідають стану їхніх гілок.
 
 ---
 
-# Лаб. 04 — StayHub.Reviews: Clean Architecture, CQRS, MongoDB
+# Лаб. 05 — Платформа StayHub на .NET Aspire
 
-**Практичне заняття № 04.** ASP.NET. Clean Architecture з MongoDB.
+**Практичне заняття № 05.** Побудова мікросервісної платформи з використанням .NET Aspire, OpenTelemetry для трасування та Serilog для структурованого логування.
 
-Мікросервіс **«Відгуки та обговорення»** працює з документною базою Проєкту №3 з Лаб. 01 (`StayHub_Reviews`). Структура документів і назви індексів ті самі, що й у скриптах `database/reviews/` Лаб. 01, тож API відкриває вже наповнену базу без міграцій.
-
-Що в ньому є:
-- чотири шари Clean Architecture з правилом залежностей «тільки всередину» (перевіряється тестами);
-- багатий доменний шар: сутності з інваріантами, Value Objects (`Author`, `Rating`, `StayPeriod`, `MessagePreview`), доменні винятки;
-- CQRS на MediatR: окремі Commands/Queries та їхні Handlers;
-- Pipeline Behaviors: Logging → UnhandledException → **Validation** → Performance;
-- FluentValidation, зокрема асинхронні правила з запитом до БД;
-- MongoDB.Driver: явний `BsonClassMap`, власні серіалізатори, embedded-документи, Aggregation Pipeline;
-- оптимістична конкурентність через поле `version` + ETag/If-Match (409 Conflict);
-- offset- і cursor-пагінація, повнотекстовий пошук (`$text`);
-- створення індексів і сідінг через `IHostedService`, health check, ProblemDetails, Serilog;
-- MongoDB у .NET Aspire разом із сервісами Лаб. 02–03.
+Три мікросервіси з Лаб. 02–04 інтегровані в одну платформу:
+- **AppHost** запускає все однією командою;
+- **ServiceDefaults** дає однакові логування, трасування, health checks і service discovery;
+- **API Gateway на YARP** — єдина точка входу на порту 5000;
+- **Aggregator** паралельно опитує сервіси й повертає часткову відповідь, якщо якийсь із них недоступний;
+- **CorrelationId** проходить через увесь ланцюжок викликів.
 
 ## Зміст
 
-1. [Як запустити](#1-як-запустити)
-2. [Шари й залежності](#2-шари-й-залежності)
-3. [Domain](#3-domain)
-4. [Application: CQRS і Pipeline Behaviors](#4-application-cqrs-і-pipeline-behaviors)
-5. [Infrastructure: MongoDB](#5-infrastructure-mongodb)
-6. [Web API й приклади запитів](#6-web-api-й-приклади-запитів)
-7. [Тести й самоперевірка](#7-тести-й-самоперевірка)
+1. [Архітектура й структура рішення](#1-архітектура-й-структура-рішення)
+2. [Як запустити](#2-як-запустити)
+3. [AppHost](#3-apphost)
+4. [ServiceDefaults: Serilog, OpenTelemetry, CorrelationId](#4-servicedefaults-serilog-opentelemetry-correlationid)
+5. [Інтеграція сервісів Лаб. 02–04](#5-інтеграція-сервісів-лаб-0204)
+6. [API Gateway (YARP)](#6-api-gateway-yarp)
+7. [Aggregator](#7-aggregator)
+8. [Перевірка в Aspire Dashboard](#8-перевірка-в-aspire-dashboard)
+9. [Тести й самоперевірка](#9-тести-й-самоперевірка)
 
 ---
 
-## 1. Як запустити
-
-**Варіант А — .NET Aspire (усе однією командою).** Потрібен запущений Docker Desktop.
-
-```powershell
-dotnet run --project src/StayHub.Bookings.AppHost
-```
-
-AppHost піднімає SQL Server і **MongoDB** (контейнери з volume), а також `booking-api`, `catalog-api` і `reviews-api`. `reviews-api` чекає на готовність бази (`WaitFor`), потім створює індекси й заливає тестові дані. Рядок підключення Aspire передає як `ConnectionStrings__ReviewsDb`, і він має пріоритет над секцією `MongoDb`.
-
-**Варіант Б — окремо, з локальною MongoDB.**
-
-```powershell
-docker run -d --name stayhub-mongo -p 27017:27017 mongo:7     # або встановлена MongoDB
-dotnet run --project src/StayHub.Reviews.WebApi
-```
-
-Swagger: http://localhost:5100/swagger, health check: http://localhost:5100/health.
-
-Якщо база вже наповнена скриптами Лаб. 01 (`database/reviews/*.js`), API її використає: сідінг перевіряє наявність даних і нічого не дублює.
-
-Налаштування (`appsettings.json`, секція `MongoDb`):
-
-| Ключ | Значення за замовчуванням | Призначення |
-|---|---|---|
-| `ConnectionString` | `mongodb://localhost:27017/?maxPoolSize=50&serverSelectionTimeoutMS=5000` | пул з'єднань і таймаут вибору сервера |
-| `DatabaseName` | `StayHub_Reviews` | база Проєкту №3 |
-| `InitializeOnStartup` | `true` | створювати індекси під час старту |
-| `Seed` | `true` | заливати тестові дані (у `Production` сідінг вимкнено) |
-
-Є файли `appsettings.Development.json`, `appsettings.Staging.json`, `appsettings.Production.json`.
-
-## 2. Шари й залежності
-
-```
-src/
-├── StayHub.Reviews.Domain          ← нічого не знає про інші шари (лише MongoDB.Bson для ObjectId)
-├── StayHub.Reviews.Application     ← Domain;  MediatR, FluentValidation, AutoMapper
-├── StayHub.Reviews.Infrastructure  ← Application, Domain;  MongoDB.Driver
-└── StayHub.Reviews.WebApi          ← Application, Infrastructure (тільки для DI у Program.cs)
-tests/
-└── StayHub.Reviews.Tests
-```
+## 1. Архітектура й структура рішення
 
 ```mermaid
 flowchart LR
-    WebApi --> Application
-    WebApi -. DI .-> Infrastructure
-    Infrastructure --> Application
-    Infrastructure --> Domain
-    Application --> Domain
+    C[Клієнт] -->|:5000| GW[gateway<br/>YARP + CorrelationId]
+    GW --> AG[aggregator]
+    GW --> B[bookings-api<br/>Лаб. 02]
+    GW --> CA[catalog-api<br/>Лаб. 03]
+    GW --> R[reviews-api<br/>Лаб. 04]
+    AG -->|Task.WhenAll| B
+    AG -->|Task.WhenAll| CA
+    AG -->|Task.WhenAll| R
+    B --> SQL1[(SQL Server<br/>StayHub_Booking)]
+    CA --> SQL2[(SQL Server<br/>StayHub_CatalogEf)]
+    R --> M[(MongoDB<br/>StayHub_Reviews)]
 ```
 
-- **Domain** визначає інтерфейси репозиторіїв (`IReviewRepository`, `IDiscussionRepository`, `IMessageRepository`).
-- **Application** визначає інтерфейси читання (`IReviewQueries`, `IDiscussionQueries`): запити повертають DTO одразу з проєкції БД.
-- **Infrastructure** реалізує ці інтерфейси на MongoDB.Driver.
-- **WebApi** знає лише `ISender` (MediatR). Контролери не звертаються ні до репозиторіїв, ні до MongoDB.
+| Компонент | Проєкт | Призначення |
+|---|---|---|
+| AppHost | `src/StayHub.AppHost` | Оркестрація: контейнери SQL Server і MongoDB, сервіси, Aggregator, Gateway, порядок старту. Бізнес-логіки немає. |
+| ServiceDefaults | `src/StayHub.ServiceDefaults` | Serilog, OpenTelemetry (traces, metrics, logs), health checks, service discovery, resilience, CorrelationId. |
+| ApiGateway | `src/StayHub.ApiGateway` | YARP: маршрути за логічними іменами сервісів; генерує CorrelationId; логує маршрутизацію та помилки; має власні метрики. |
+| Aggregator | `src/StayHub.Aggregator` | Aggregator Pattern: картка бронювання й огляд готелю з трьох сервісів. |
+| bookings-api | `src/Services/Bookings/*` | Лаб. 02: бронювання, ADO.NET + Dapper, SQL Server. |
+| catalog-api | `src/Services/Catalog/*` | Лаб. 03: каталог готелів, EF Core, SQL Server. |
+| reviews-api | `src/Services/Reviews/*` | Лаб. 04: відгуки, Clean Architecture, MongoDB. |
 
-Тести `Domain_project_has_no_references_to_other_layers` і `Application_does_not_reference_Infrastructure_or_MongoDB_Driver` перевіряють, що правило залежностей не порушене.
+Залежності між проєктами односпрямовані:
+- AppHost посилається на всі сервіси, Gateway і Aggregator.
+- Сервіси, Gateway і Aggregator посилаються лише на ServiceDefaults.
+- Сервіси нічого не знають про AppHost і один про одного.
 
-## 3. Domain
+## 2. Як запустити
 
-| Тип | Що містить |
+Перед запуском має працювати **Docker Desktop**.
+
+```powershell
+dotnet run --project src/StayHub.AppHost
+```
+
+Dashboard відкривається автоматично. Після запуску:
+- ресурси `sql`, `mongo`, `bookings-api`, `catalog-api`, `reviews-api`, `aggregator`, `gateway` мають статус **Running**;
+- Gateway доступний на http://localhost:5000, список його маршрутів — на `GET /`.
+
+**Пароль SQL Server** — це параметр-секрет `sql-password` у user secrets AppHost. Якщо AppHost уже запускався раніше, пароль там збережений. Якщо ні, Dashboard попросить ввести його під час першого запуску, або задайте вручну:
+
+```powershell
+dotnet user-secrets set "Parameters:sql-password" "<пароль>" --project src/StayHub.AppHost
+```
+
+Пароль має збігатися з тим, з яким створено volume `stayhub-booking-sqldata`.
+
+**End-to-end перевірка через Gateway:**
+
+```powershell
+curl.exe -i http://localhost:5000/api/bookings/1
+curl.exe -i "http://localhost:5000/api/hotels?page=1&pageSize=5"
+curl.exe -i http://localhost:5000/api/hotels/1/rating
+curl.exe -i "http://localhost:5000/api/reviews?hotelId=1"
+curl.exe -i http://localhost:5000/api/aggregator/bookings/1/full
+curl.exe -i http://localhost:5000/api/aggregator/hotels/1/overview
+```
+
+Кожна відповідь містить заголовок `X-Correlation-Id`.
+
+## 3. AppHost
+
+`src/StayHub.AppHost/Program.cs`:
+
+| Ресурс | Налаштування |
 |---|---|
-| `BaseEntity` | `Id` (ObjectId), `CreatedAt`, `UpdatedAt`, `Version` для оптимістичної конкурентності |
-| `Review` (агрегат) | готель, бронювання, `StayPeriod`, `Author`, `Rating`, текст, тип поїздки, підоцінки, фото, **вбудовані коментарі**, статус `pending/published/hidden`, лічильник «корисно» |
-| `Discussion` (агрегат) | тема, автор, теги, статус `open/closed`, лічильник повідомлень і **прев'ю 3 останніх повідомлень** (Extended Reference) |
-| `Message` | окрема колекція, бо повідомлень може бути необмежено багато (Referencing) |
-| Value Objects | `Author(GuestId, DisplayName, Country)`, `Rating(1..5)`, `StayPeriod(CheckIn, CheckOut, Nights)`, `MessagePreview` — рівність за значенням |
-| Винятки | `DomainException` → 400, `NotFoundException` → 404, `ConflictException` → 409 |
+| `sql` | `AddSqlServer("sql", sqlPassword)` — пароль через `AddParameter(..., secret: true)`; `WithDataVolume`, `ContainerLifetime.Persistent` |
+| `BookingDb`, `CatalogDb` | бази `StayHub_Booking`, `StayHub_CatalogEf` |
+| `mongo` → `ReviewsDb` | `AddMongoDB("mongo").WithDataVolume()`, база `StayHub_Reviews` |
+| `bookings-api`, `catalog-api`, `reviews-api` | `AddProject` + `WithReference(db)` + `WaitFor(db)` + `WithHttpHealthCheck("/health")` |
+| `aggregator` | `WithReference` на три сервіси, `WaitFor` на три сервіси |
+| `gateway` | порт **5000**, `WithReference` на сервіси й aggregator, `WaitFor(aggregator)` |
 
-Інваріанти живуть усередині сутностей, тож БД для їхньої перевірки не потрібна:
-- `new Rating(10)` → `DomainException`;
-- відгук із `bookingId` має містити період проживання;
-- до прихованого відгуку не можна додати коментар;
-- у закрите обговорення не можна написати повідомлення;
-- підоцінки мають бути в межах 1..5;
-- теги нормалізуються.
+Порядок старту: **бази → сервіси → aggregator → gateway**.
 
-Колекції змінюються тільки через методи (`AddComment`, `RegisterMessage`…), а назовні віддаються як `IReadOnlyCollection`.
+Імена баз збігаються з іменами рядків підключення, які сервіси читали ще в Лаб. 02–04 (`GetConnectionString("BookingDb")` тощо). Aspire передає їх як `ConnectionStrings__BookingDb`. У `appsettings.json` сервісів лишилися резервні рядки для запуску без Aspire.
 
-## 4. Application: CQRS і Pipeline Behaviors
+`UseExistingDatabase=true` — варіант з уже встановленими SQL Server і MongoDB; рядки підключення беруться з `appsettings.json` AppHost.
 
-| Commands (зміна стану) | Queries (читання) |
+## 4. ServiceDefaults: Serilog, OpenTelemetry, CorrelationId
+
+`builder.AddServiceDefaults()` (`src/StayHub.ServiceDefaults/Extensions.cs`) підключає таке.
+
+**Serilog** — кожен запис є об'єктом з полями:
+- enrichers: `ServiceName`, `Environment`, `MachineName`, `ThreadId`, `TraceId`, `SpanId` і `CorrelationId` (останній — через `LogContext`);
+- рівні: `Debug` у Development, `Information` у Production; шумні категорії EF Core, HttpClient, Polly і YARP відфільтровано; перевизначення — у секції `Serilog` в `appsettings.json` сервісу;
+- вивід у консоль через `CompactJsonFormatter` (вкладка **Console logs**);
+- `writeToProviders: true` передає записи в провайдер OpenTelemetry, тому вони з'являються у вкладці **Structured logs** з пошуком за властивостями.
+
+**OpenTelemetry**:
+- traces: ASP.NET Core (вхідні запити), HttpClient (вихідні), **SqlClient** (Dapper / ADO.NET / EF Core), **MongoDB** (`MongoDB.Driver.Core.Extensions.DiagnosticSources`), YARP, власні spans (`ActivitySource` з іменем застосунку);
+- metrics: ASP.NET Core, HttpClient, runtime, власні метрики Gateway;
+- експорт по OTLP на адресу, яку передає Aspire (`OTEL_EXPORTER_OTLP_ENDPOINT`).
+
+**CorrelationId** (`CorrelationId.cs`):
+- `CorrelationIdMiddleware` бере `X-Correlation-Id` з запиту або генерує новий GUID;
+- записує його в `Request.Headers`, щоб YARP і HttpClient передали його далі;
+- додає в `LogContext` і scope;
+- повертає в заголовку відповіді;
+- логує межі запиту: `Request started` / `Request finished` зі статусом і тривалістю.
+
+`CorrelationIdHandler` (`DelegatingHandler`) додає той самий CorrelationId у кожен вихідний HTTP-виклик.
+
+CorrelationId — бізнес-ідентифікатор звернення: його створює застосунок, і його можна назвати підтримці. TraceId — технічний ідентифікатор, який OpenTelemetry генерує автоматично. Обидва є в кожному записі лога.
+
+**Інше:**
+- `/health` (усі перевірки, зокрема MongoDB у reviews-api) і `/alive` (перевірка `live`);
+- service discovery і стандартний resilience handler для всіх `HttpClient`;
+- окремий pipeline і circuit breaker на кожен сервіс (`SelectPipelineByAuthority`).
+
+## 5. Інтеграція сервісів Лаб. 02–04
+
+Зміни в сервісах мінімальні, бізнес-логіка не змінювалась:
+
+| Що | Де |
 |---|---|
-| `CreateReview`, `UpdateReview`, `DeleteReview` | `GetReviewById`, `GetReviewsList` (offset), `GetReviewsFeed` (cursor) |
-| `AddComment`, `RemoveComment`, `ModerateReview`, `MarkReviewHelpful` | `GetHotelRating` (агрегація) |
-| `CreateDiscussion`, `PostMessage`, `SetDiscussionStatus` | `GetDiscussionById`, `GetDiscussionsList`, `GetDiscussionMessages` |
-| `RenameHotelInReviews` (подія з Catalog) | |
+| reference на ServiceDefaults | `*.Api.csproj` / `*.WebApi.csproj` |
+| `builder.AddServiceDefaults()` + `app.MapDefaultEndpoints()`; прибрано власний `UseSerilog` і власний `CorrelationIdMiddleware` (тепер у ServiceDefaults) | `Program.cs` |
+| `Microsoft.EntityFrameworkCore.Database.Command: Information` (SQL-команди для демо Лаб. 03) — тепер у конфігурації, а не в коді | `appsettings*.json` catalog-api |
+| підписка драйвера MongoDB на трасування (`DiagnosticsActivityEventSubscriber`) | `MongoDbContext` reviews-api |
 
-Кожен запит проходить такий конвеєр:
+Бізнес-події сервіси вже логують структуровано, наприклад:
+- `Booking {BookingId} status changed to {Status}`;
+- `Payment {PaymentId} of {Amount} registered for booking {BookingId}`;
+- `Room type {RoomTypeId} price changed {OldPrice} -> {NewPrice}`;
+- `LoggingBehavior` у reviews-api.
 
-```
-Request → LoggingBehavior → UnhandledExceptionBehavior → ValidationBehavior → PerformanceBehavior → Handler
-```
+`ServiceName` і `CorrelationId` до них додаються автоматично.
 
-- **ValidationBehavior** запускає всі валідатори запиту. Якщо є помилки, кидає `ValidationException` і **обробник не викликається**. У лог пишеться `handler NOT executed`, а клієнт отримує 400 зі списком усіх полів.
-- **Асинхронні правила** `CreateReviewValidator` звертаються до БД: «гість уже залишав відгук на цей готель» і «на це бронювання відгук уже є».
-- **PerformanceBehavior** пише попередження, якщо запит виконувався довше за 500 мс.
-- **LoggingBehavior** логує назву запиту і час виконання.
-- **AutoMapper** перетворює сутності на DTO: `ObjectId` → рядок, `Rating` → число, enum → camelCase.
+Префікси API: `/api/bookings`, `/api/guests`, `/api/rooms` (bookings-api); `/api/hotels`, `/api/room-types`, `/api/amenities` (catalog-api); `/api/reviews`, `/api/discussions`, `/api/hotels/{id}/rating` (reviews-api). Кожен сервіс має Swagger і повертає ProblemDetails.
 
-Для сумісності з Лаб. 01 enum зберігаються в БД як camelCase-рядки (`hotelReply`).
+## 6. API Gateway (YARP)
 
-## 5. Infrastructure: MongoDB
+Маршрути й кластери описані в `src/StayHub.ApiGateway/appsettings.json`, секція `ReverseProxy`.
 
-**Мапінг (`MongoMappings`).**
-- Конвенції: camelCase, `IgnoreExtraElements`, `IgnoreIfNull`. Вони застосовуються лише до типів `StayHub.Reviews.*`.
-- Явний `BsonClassMap` для сутностей. Приватні поля `_comments`, `_photos`, `_subRatings`, `_tags`, `_lastMessages` мапляться на `comments`, `photos`…
-- Value Objects створюються через `MapCreator`.
-- Власні серіалізатори: `RatingSerializer` (VO ↔ int) і `CamelCaseEnumSerializer<T>`.
+| Маршрут | Шаблон | Кластер | Order |
+|---|---|---|---|
+| `aggregator` | `/api/aggregator/{**catch-all}` | `http://aggregator` | 1 |
+| `hotel-rating` | `/api/hotels/{hotelId}/rating` | `http://reviews-api` | 1 — специфічніший за `hotels` |
+| `bookings`, `guests`, `rooms` | `/api/bookings/{**catch-all}`… | `http://bookings-api` | 10 |
+| `hotels`, `room-types`, `amenities` | `/api/hotels/{**catch-all}`… | `http://catalog-api` (RoundRobin) | 10 |
+| `reviews`, `discussions`, `events` | `/api/reviews/{**catch-all}`… | `http://reviews-api` | 10 |
 
-**Документ `reviews`** (структура з Лаб. 01):
+- **Адреси** — логічні імена ресурсів. `AddServiceDiscoveryDestinationResolver()` замінює їх реальними адресами від Aspire.
+- **Політики:** `ActivityTimeout` (30 с для сервісів, 15 с для aggregator), `MaxRequestBodySize` 1 МБ для маршрутів із записом, метадані `Team` і `Version`.
+- **Конвеєр:** `MapDefaultEndpoints()` (CorrelationIdMiddleware — генерація на вході) → `GatewayLoggingMiddleware` → `MapReverseProxy()`. YARP копіює заголовки запиту, тож `X-Correlation-Id` доходить до сервісу.
+
+**Логування Gateway:**
+- вхідний запит: метод, шлях, IP клієнта;
+- рішення про маршрут: `route → cluster → destination`;
+- результат: статус, тривалість, розмір відповіді;
+- помилки проксування з деталями (`IForwarderErrorFeature`: connection refused, timeout).
+
+**Метрики Gateway** (`StayHub.ApiGateway`, вкладка Metrics):
+
+| Метрика | Що показує |
+|---|---|
+| `stayhub.gateway.requests` | кількість запитів → RPS |
+| `stayhub.gateway.request.duration` | тривалість → середній час відповіді |
+| `stayhub.gateway.proxy.errors` | помилки проксування → частка помилок |
+
+Теги: `route`, `cluster`, `status_code`.
+
+## 7. Aggregator
+
+| Ендпоінт | Що повертає |
+|---|---|
+| `GET /api/aggregator/bookings/{id}/full` | **Картка бронювання.** 1) бронювання з bookings-api (обов'язкове); 2) `HotelId` номерів з bookings-api (паралельно); 3) для кожного готелю **паралельно** (`Task.WhenAll`): опис з catalog-api, рейтинг і 3 свіжі відгуки з reviews-api. |
+| `GET /api/aggregator/hotels/{id}/overview` | **Огляд готелю:** три одночасні виклики (catalog-api, рейтинг, відгуки). |
+
+- **Typed HttpClients:** `BookingsClient`, `CatalogClient`, `ReviewsClient`.
+  - `BaseAddress = "https+http://<ім'я-сервісу>"` — адресу підставляє service discovery.
+  - CorrelationId і resilience додає ServiceDefaults.
+  - Кожен виклик логується: `Calling catalog-api GET /api/hotels/1` → `catalog-api responded 200 in 12 ms`.
+- **Часткові відмови:** недоступність catalog-api або reviews-api не дає помилки 500.
+  - Відповідь 200 містить усі отримані дані, `warnings` і `sources` (`"reviews-api": "unavailable"`).
+  - Якщо недоступний обов'язковий bookings-api — 503 ProblemDetails. Неіснуюче бронювання — 404.
+- **Таймаути:** спрацьовують швидко (2 с на спробу).
+  - Після кількох збоїв відкривається circuit breaker саме цього сервісу.
+  - Наступні запити отримують часткову відповідь миттєво.
+- **CancellationToken** клієнта передається в усі виклики. Скасування не маскується під «сервіс недоступний».
+- **Узгодженість даних:**
+  - у картці лише готелі, номери яких є в цьому бронюванні;
+  - лише відгуки цього готелю;
+  - якщо назва в каталозі відрізняється від знімка в бронюванні — попередження.
+- **DTO:** описують бізнес-сценарій (`BookingCardDto`, `HotelCard`, `RatingSummary`, `ReviewSnippet`). JSON у camelCase, `null` не серіалізується.
+- **Власні spans:** `AggregateBookingCard`, `AggregateHotelOverview` (теги `booking.id`, `aggregator.warnings`).
+
+Приклад часткової відповіді (reviews-api зупинено):
 
 ```json
 {
-  "_id": ObjectId("..."), "hotelId": 1, "hotelName": "Готель «Буковина»", "bookingId": 5,
-  "stay": { "checkIn": ISODate(...), "checkOut": ISODate(...), "nights": 4 },
-  "author": { "guestId": 4, "displayName": "John Smith", "country": "GB" },
-  "rating": 5, "subRatings": { "cleanliness": 5, "location": 5 },
-  "title": "...", "text": "...", "language": "uk", "status": "published",
-  "comments": [ { "commentId": ObjectId("..."), "author": "Готель", "kind": "hotelReply", "text": "...", "createdAt": ISODate(...) } ],
-  "helpfulVotes": 0, "schemaVersion": 2, "createdAt": ISODate(...), "version": 0
+  "booking": { "id": 1, "bookingNumber": "BK-SEED-0001", "status": "Paid", "rooms": [ { "roomId": 101, "hotelId": 1, "hotelName": "Готель «Буковина»" } ] },
+  "hotels": [ { "hotelId": 1, "name": "Готель «Буковина»", "city": "Чернівці", "stars": 4 } ],
+  "warnings": [ "reviews-api is unavailable — related data is missing from the response" ],
+  "sources": { "bookings-api": "ok", "catalog-api": "ok", "reviews-api": "unavailable" }
 }
 ```
 
-**Репозиторії.** `UpdateAsync` використовує `ReplaceOneAsync` з фільтром `{_id, version: expected}` і записує `version + 1`. Якщо документ не знайдено, окремо перевіряється, чи він узагалі існує: відсутній документ дає `NotFoundException` (404), інша версія — `ConflictException` (409). Документи з Лаб. 01 без поля `version` вважаються версією 0.
+## 8. Перевірка в Aspire Dashboard
 
-**Запити (`ReviewQueries`) — Aggregation Pipeline:**
-- список: `$match` → `$facet { total: $count, items: $sort/$skip/$limit/$project }`. Кількість і сторінка беруться за один запит, а кількість коментарів рахується в БД через `$size`;
-- стрічка: cursor-пагінація `_id < after` з `limit + 1`, тож продуктивність не падає на далеких сторінках;
-- рейтинг готелю: `$group` (середнє, кількість, розподіл зірок) і підоцінки через `$objectToArray` → `$unwind` → `$group`;
-- пошук: `$text` за текстовим індексом.
+1. **Resources:** усі ресурси в статусі Running, у сервісів health `Healthy`.
+2. **Traces:** виконайте `GET http://localhost:5000/api/aggregator/bookings/1/full` і відкрийте trace `gateway: GET /api/aggregator/{**catch-all}`. Ієрархія spans:
+   - `gateway → aggregator (AggregateBookingCard)`;
+   - `→ bookings-api` (spans SQL `StayHub_Booking`);
+   - `→ catalog-api` (SQL `StayHub_CatalogEf`) і `reviews-api` (MongoDB `aggregate`) — **одночасно**, а не одне за одним.
+3. **Structured logs:** візьміть `X-Correlation-Id` з відповіді, відфільтруйте за `CorrelationId = <значення>`. Мають знайтися записи gateway, aggregator, bookings-api, catalog-api і reviews-api. У деталях запису є `ServiceName`, `Environment`, `MachineName`, `TraceId`, `SpanId`.
+4. **Часткова відмова:**
+   - зупиніть `reviews-api` кнопкою Stop у Dashboard і повторіть запит до aggregator: буде 200 з `warnings`, у Structured logs — warning `reviews-api is unavailable`;
+   - запустіть `reviews-api` знову: відповідь знову повна.
+5. **Gateway проти прямого виклику:** порівняйте `http://localhost:5000/api/hotels/1` і пряму адресу `catalog-api` з Dashboard. Через Gateway з'являються записи маршрутизації та метрики `stayhub.gateway.*`. CorrelationId генерується в обох випадках (ServiceDefaults), але через Gateway той самий id проходить увесь ланцюжок.
 
-**Індекси (`IndexCreationService`, IHostedService).** Імена збігаються зі скриптом Лаб. 01, тому повторне створення нічого не ламає:
+**Скріншоти** (`docs/screenshots/lab-05/`):
 
-| Індекс | Поля | Призначення |
-|---|---|---|
-| `ix_reviews_hotel_status_created` | hotelId, status, createdAt↓ | список відгуків готелю (ESR) |
-| `ix_reviews_hotel_rating` | hotelId, rating | агрегація рейтингу |
-| `ix_reviews_author` | author.guestId | відгуки гостя |
-| `ux_reviews_hotel_author` | hotelId, author.guestId — **unique** | один відгук від гостя на готель |
-| `ux_reviews_booking` | bookingId — **unique partial** | один відгук на бронювання |
-| `tx_reviews_text` | title, text — text | повнотекстовий пошук |
-| `ix_reviews_photos` | photos — sparse | відгуки з фото |
-| `ix_discussions_hotel_activity`, `ix_discussions_tags`, `ix_messages_discussion_id` | — | обговорення |
+![Ресурси Running](docs/screenshots/lab-05/resources.png)
 
-**Сідінг (`IDataSeeder` + `DataSeedingHostedService`).** Сідери запускаються за порядком `Order`. Кожен спершу перевіряє наявність даних, тому повторний запуск нічого не додає. У результаті в базі 23 відгуки на 12 готелів, 2 обговорення і 5 повідомлень.
+![Trace агрегувального запиту](docs/screenshots/lab-05/trace-aggregator.png)
 
-**Health check** `mongodb` (команда `ping`) доступний на `/health`.
+![Логи за CorrelationId](docs/screenshots/lab-05/logs-correlation.png)
 
-## 6. Web API й приклади запитів
+![Часткова відповідь](docs/screenshots/lab-05/partial-response.png)
 
-| Метод | Маршрут | Опис |
-|---|---|---|
-| GET | `/api/reviews?hotelId=&status=&minRating=&search=&withPhotos=&sortBy=&page=&pageSize=` | список із фільтрами (offset) |
-| GET | `/api/reviews/feed?hotelId=&after=&pageSize=` | стрічка (cursor) |
-| GET | `/api/reviews/{id}` | відгук + заголовок `ETag: "version"` |
-| POST | `/api/reviews` | створити → 201 + `Location`, тіло `{ "id": "..." }` |
-| PUT | `/api/reviews/{id}` + `If-Match` | редагувати (409 при застарілій версії) |
-| DELETE | `/api/reviews/{id}` + `If-Match` | видалити |
-| POST / DELETE | `/api/reviews/{id}/comments[/{commentId}]` | коментарі (embedded) |
-| POST | `/api/reviews/{id}/publish`, `/hide`, `/helpful` | модерація, «корисно» |
-| GET | `/api/hotels/{hotelId}/rating` | рейтинг готелю (агрегація) |
-| GET / POST | `/api/discussions`, `/api/discussions/{id}` | обговорення |
-| GET / POST | `/api/discussions/{id}/messages` | повідомлення |
-| POST | `/api/discussions/{id}/close`, `/reopen` | статус обговорення |
-| POST | `/api/events/hotel-renamed` | подія від Catalog: оновити `hotelName` у відгуках |
-
-Помилки повертаються як `application/problem+json` з `traceId`:
-
-| Ситуація | Код |
-|---|---|
-| помилка валідації | 400 + `errors` за полями |
-| `DomainException` | 400 |
-| не знайдено | 404 |
-| конфлікт версій або дубль ключа | 409 |
-| MongoDB недоступна | 503 |
+## 9. Тести й самоперевірка
 
 ```powershell
-$api = "http://localhost:5100"
-
-# створення → 201, Location, { id }
-$r = Invoke-RestMethod "$api/api/reviews" -Method Post -ContentType "application/json" -Body (@{
-  hotelId = 3; hotelName = "Kyiv Grand Hotel"; guestId = 900; authorName = "Тест"; rating = 5; text = "Все чудово" } | ConvertTo-Json)
-$id = $r.id
-
-# rating = 10 → 400, обробник не виконується (у логах: handler NOT executed)
-Invoke-WebRequest "$api/api/reviews" -Method Post -ContentType "application/json" -SkipHttpErrorCheck -Body (@{
-  hotelId = 3; hotelName = "Kyiv Grand Hotel"; guestId = 901; authorName = "Тест"; rating = 10; text = "x" } | ConvertTo-Json)
-
-# оптимістична конкурентність: перше оновлення з If-Match "0" → 200, друге з тим самим "0" → 409
-$body = @{ rating = 4; text = "Оновлено" } | ConvertTo-Json
-Invoke-WebRequest "$api/api/reviews/$id" -Method Put -ContentType "application/json" -Headers @{ "If-Match" = '"0"' } -Body $body
-Invoke-WebRequest "$api/api/reviews/$id" -Method Put -ContentType "application/json" -Headers @{ "If-Match" = '"0"' } -Body $body -SkipHttpErrorCheck
-
-# пошук, рейтинг, стрічка
-Invoke-RestMethod "$api/api/reviews?search=сніданок"
-Invoke-RestMethod "$api/api/hotels/1/rating"
-Invoke-RestMethod "$api/api/reviews/feed?pageSize=5"
+dotnet test
 ```
 
-Перевірка в `mongosh`:
-
-```js
-use StayHub_Reviews
-db.reviews.getIndexes()
-db.reviews.findOne({ hotelId: 1 })
-```
-
-## 7. Тести й самоперевірка
-
-```powershell
-dotnet test tests/StayHub.Reviews.Tests
-
-# + інтеграційні тести з реальною MongoDB (кожен тест створює й видаляє тимчасову базу)
-$env:STAYHUB_TEST_MONGO = "mongodb://localhost:27017"; dotnet test tests/StayHub.Reviews.Tests
-```
+`tests/StayHub.Platform.Tests`, 21 тест:
 
 | Група | Що перевіряє |
 |---|---|
-| `DomainTests` | `Rating = 10` → `DomainException` без БД; рівність VO; інваріанти; прев'ю 3 повідомлень; версія |
-| `ApplicationTests` | ValidationBehavior зупиняє невалідну команду до обробника; збираються всі помилки; асинхронний валідатор дублів; конфлікт версій; AutoMapper; правило залежностей шарів |
-| `ApiTests` | `WebApplicationFactory`: 201 + Location, 400 ProblemDetails, 404, 409 за `If-Match`, Swagger |
-| `MongoIntegrationTests` | структура документа (camelCase, VO → int, enum → рядок); конкурентне оновлення → Conflict; унікальний індекс; ідемпотентний сідінг; `$facet`, рейтинг, курсор, `$text` |
+| `AggregationServiceTests` | повна картка; reviews-api або catalog-api недоступні → часткова відповідь з одним попередженням; **паралельність** (бар'єр, який проходять лише одночасні виклики); узгодженість назви готелю; 404 / 503; скасування клієнтом не маскується |
+| `AggregatorApiTests` | service discovery за `services:*`; CorrelationId доходить до кожного сервісу; camelCase без null; 200 з warnings замість 500; ProblemDetails 404 / 503; `/health`, `/alive` |
+| `GatewayTests` | реальне проксування YARP на тестовий сервер; генерація й збереження CorrelationId; 502 при недоступному сервісі; пріоритет маршрутів (`Order`) |
+| `CorrelationIdTests` | `CorrelationIdHandler` передає id у вихідні виклики |
+
+Тести Лаб. 02–04 після інтеграції проходять без змін.
 
 **Самоперевірка:**
-- [x] 4 проєкти Clean Architecture, Domain без зовнішніх залежностей
-- [x] Value Objects і інваріанти в сутностях
-- [x] CQRS: окремі команди й запити, MediatR
-- [x] Pipeline Behaviors, валідація до обробника
-- [x] FluentValidation, зокрема асинхронні правила
-- [x] MongoDB.Driver, `BsonClassMap`, власні серіалізатори
-- [x] Embedded (коментарі), Referencing (повідомлення), Extended Reference (прев'ю)
-- [x] Aggregation Pipeline (`$facet`, `$group`, `$unwind`, `$size`, `$text`)
-- [x] offset- і cursor-пагінація
-- [x] оптимістична конкурентність, ETag / If-Match → 409
-- [x] індекси й сідінг через IHostedService, ідемпотентно
-- [x] ProblemDetails, Serilog, health check, конфіги для середовищ
-- [x] MongoDB у .NET Aspire
-
-**Скріншоти** (`docs/screenshots/lab-04/`):
-
-![Swagger: POST → 201 + Location](docs/screenshots/lab-04/swagger.png)
-
-![Документ у MongoDB Compass](docs/screenshots/lab-04/compass-document.png)
-
-![Індекси](docs/screenshots/lab-04/indexes.png)
-
-![rating = 10 → 400 ValidationProblemDetails](docs/screenshots/lab-04/validation-400.png)
-
-![Лог: запит відхилено ValidationBehavior](docs/screenshots/lab-04/validation-log.png)
-
-![PUT з If-Match "0" → 200, version 1](docs/screenshots/lab-04/update-200.png)
-
-![Повторний PUT з If-Match "0" → 409 Conflict](docs/screenshots/lab-04/conflict-409.png)
+- [x] структура Aspire solution: AppHost, ServiceDefaults, Gateway, Aggregator, `src/Services/*` (3 сервіси)
+- [x] AppHost запускає SQL Server і MongoDB (volume, секретний пароль), `WaitFor`, `WithReference`
+- [x] Serilog: однакові JSON-логи; `ServiceName`, `CorrelationId`, `Environment`, `MachineName`, `TraceId`, `SpanId`
+- [x] OpenTelemetry: вхідні й вихідні HTTP, SQL, MongoDB, власні spans; логи й метрики в Dashboard
+- [x] YARP + service discovery, catch-all маршрути, `Order`, таймаути, метадані, обмеження тіла
+- [x] CorrelationId генерується в Gateway і передається через усі сервіси
+- [x] сервіси Лаб. 02–04 змінено мінімально: `Program.cs`, reference, конфігурація
+- [x] Aggregator: `Task.WhenAll`, typed clients, часткові відмови, CancellationToken
+- [x] Gateway логує маршрут, тривалість, розмір, помилки; метрики RPS, часу й помилок
