@@ -116,6 +116,10 @@ public class ApiTests : IClassFixture<ApiTests.Factory>
     }
 
     [Fact]
-    public async Task Swagger_is_available()
-        => Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/swagger/v1/swagger.json")).StatusCode);
+    public async Task Swagger_is_available_and_shows_If_Match_header()
+    {
+        var response = await _client.GetAsync("/swagger/v1/swagger.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("If-Match", await response.Content.ReadAsStringAsync());
+    }
 }

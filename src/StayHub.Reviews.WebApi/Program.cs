@@ -33,6 +33,7 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
 {
+    o.OperationFilter<StayHub.Reviews.WebApi.Infrastructure.IfMatchHeaderFilter>();
     o.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "StayHub Reviews API",
