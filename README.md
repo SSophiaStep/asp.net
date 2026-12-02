@@ -284,7 +284,7 @@ $env:STAYHUB_TEST_MONGO = "mongodb://localhost:27017"; dotnet test tests/StayHub
 
 **Скріншоти** (`docs/screenshots/lab-04/`):
 
-![Swagger](docs/screenshots/lab-04/swagger.png)
+![Swagger: POST → 201 + Location](docs/screenshots/lab-04/swagger.png)
 
 ![Документ у MongoDB Compass](docs/screenshots/lab-04/compass-document.png)
 
@@ -292,4 +292,6 @@ $env:STAYHUB_TEST_MONGO = "mongodb://localhost:27017"; dotnet test tests/StayHub
 
 ![Валідація до обробника](docs/screenshots/lab-04/validation-pipeline.png)
 
-![409 Conflict](docs/screenshots/lab-04/conflict-409.png)
+![PUT з If-Match "0" → 200, version 1](docs/screenshots/lab-04/update-200.png)
+
+![Повторний PUT з If-Match "0" → 409 Conflict](docs/screenshots/lab-04/conflict-409.png)
