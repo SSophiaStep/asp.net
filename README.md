@@ -264,6 +264,8 @@ CorrelationId — бізнес-ідентифікатор звернення: й
 
 ![Логи за CorrelationId](docs/screenshots/lab-05/logs-correlation.png)
 
+![reviews-api зупинено](docs/screenshots/lab-05/reviews-stopped.png)
+
 ![Часткова відповідь](docs/screenshots/lab-05/partial-response.png)
 
 ## 9. Тести й самоперевірка
