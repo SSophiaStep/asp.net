@@ -16,6 +16,8 @@ builder.AddServiceDefaults();
 // ---------- Лаб. 06: gRPC для внутрішніх викликів (окремий HTTP/2-endpoint) з interceptor логування
 builder.AddGrpcEndpoint();
 builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains(Extensions.ReadyTag)));   // grpc.health.v1: SERVING ⇔ залежності "ready" здорові
+
 
 // ---------- Кожен шар реєструє власні залежності
 builder.Services
@@ -58,7 +60,8 @@ app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Reviews API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
-app.MapGrpcService<ReviewsGrpcService>();                                  // Лаб. 06
+app.MapGrpcService<ReviewsGrpcService>();
+app.MapGrpcHealthChecksService();                                          // Лаб. 07                                  // Лаб. 06
 
 app.Run();
 

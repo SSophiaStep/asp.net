@@ -23,4 +23,9 @@
     <Protobuf Include="Protos\reviews.proto" GrpcServices="Server" />
   </ItemGroup>
 
+  <!-- Лаб. 07: health checks залежностей і стандартний gRPC Health Checking Protocol -->
+  <ItemGroup>
+    <PackageReference Include="Grpc.AspNetCore.HealthChecks" Version="2.85.0" />
+  </ItemGroup>
+
 </Project>

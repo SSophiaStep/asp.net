@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StayHub.Bookings.Api.Grpc;
 using StayHub.ServiceDefaults;
 using System.Reflection;
@@ -22,6 +23,14 @@ var connectionString = builder.Configuration.GetConnectionString("BookingDb")
 
 // ---------- DI: Unit of Work (Scoped) + сервіси BLL + AutoMapper
 builder.Services.AddBookingServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
+
+// ---------- Лаб. 07: health checks. Легкий запит SELECT 1, таймаут 5 с, тег "ready" → /health/ready
+builder.Services.AddHealthChecks()
+    .AddSqlServer(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString) { ConnectTimeout = 3 }.ConnectionString,
+        healthQuery: "SELECT 1;", name: "bookings-db",
+        failureStatus: HealthStatus.Unhealthy, tags: ["database", "sql", Extensions.ReadyTag], timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains(Extensions.ReadyTag)));   // grpc.health.v1: SERVING ⇔ залежності "ready" здорові
+
 
 // ---------- Web/API
 builder.Services.AddControllers();
@@ -62,7 +71,8 @@ app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Booking API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
-app.MapGrpcService<BookingsGrpcService>();                                  // Лаб. 06
+app.MapGrpcService<BookingsGrpcService>();
+app.MapGrpcHealthChecksService();                                          // Лаб. 07                                  // Лаб. 06
 
 app.Run();
 

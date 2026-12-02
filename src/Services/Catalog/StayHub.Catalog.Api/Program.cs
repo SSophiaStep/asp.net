@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Serilog;
@@ -27,7 +28,9 @@ builder.Services.AddMemoryCache(o =>
     o.TrackStatistics = true;                   // hits / misses / розмір — для метрик і health check
 });
 if (builder.Configuration.GetConnectionString("redis") is not null)
-    builder.AddRedisDistributedCache("redis", configureOptions: o =>
+    builder.AddRedisDistributedCache("redis",
+        settings => settings.DisableHealthChecks = true,   // власна перевірка нижче: Degraded замість Unhealthy
+        configureOptions: o =>
     {
         // кеш — не критична залежність: коротші таймаути, щоб недоступний Redis не гальмував запити
         o.ConnectTimeout = 2000;
@@ -45,7 +48,18 @@ builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
 // ---------- DI: DbContext + Unit of Work + сервіси (Scoped), AutoMapper, FluentValidation
 builder.Services.AddCatalogServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
 builder.Services.AddHostedService<CacheWarmupService>();                   // прогрівання кешу (Лаб. 06)
-builder.Services.AddHealthChecks().AddCheck<CacheHealthCheck>("catalog-cache");
+// ---------- Лаб. 07: health checks. БД — Unhealthy (без неї сервіс не працює); Redis — Degraded:
+// кеш необов'язковий, без нього сервіс читає з БД (graceful degradation), тож не має ставати Unhealthy.
+var health = builder.Services.AddHealthChecks()
+    .AddSqlServer(new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString) { ConnectTimeout = 3 }.ConnectionString,
+        healthQuery: "SELECT 1;", name: "catalog-db",
+        failureStatus: HealthStatus.Unhealthy, tags: ["database", "sql", Extensions.ReadyTag], timeout: TimeSpan.FromSeconds(5))
+    .AddCheck<CacheHealthCheck>("catalog-cache", tags: ["cache"]);
+if (builder.Configuration.GetConnectionString("redis") is { } redisConnection)
+    health.AddRedis(redisConnection, name: "redis-cache", failureStatus: HealthStatus.Degraded,
+        tags: ["cache", "redis", Extensions.ReadyTag], timeout: TimeSpan.FromSeconds(3));
+builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains(Extensions.ReadyTag)));   // grpc.health.v1: SERVING ⇔ залежності "ready" здорові
+
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
@@ -88,7 +102,8 @@ app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Catalog API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
 app.MapControllers();
-app.MapGrpcService<CatalogGrpcService>();                                  // Лаб. 06
+app.MapGrpcService<CatalogGrpcService>();
+app.MapGrpcHealthChecksService();                                          // Лаб. 07                                  // Лаб. 06
 
 app.Run();
 

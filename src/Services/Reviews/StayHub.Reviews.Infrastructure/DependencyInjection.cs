@@ -1,8 +1,9 @@
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StayHub.Reviews.Application.Common.Interfaces;
 using StayHub.Reviews.Domain.Interfaces;
-using StayHub.Reviews.Infrastructure.HealthChecks;
 using StayHub.Reviews.Infrastructure.Persistence;
 using StayHub.Reviews.Infrastructure.Seeding;
 
@@ -38,7 +39,14 @@ public static class DependencyInjection
         services.AddHostedService<IndexCreationService>();          // спочатку індекси
         services.AddHostedService<DataSeedingHostedService>();      // потім дані
 
-        services.AddHealthChecks().AddCheck<MongoHealthCheck>("mongodb", tags: ["db", "mongodb"]);
+        // Лаб. 07: легка перевірка (ping) через той самий MongoClient; тег "ready" → /health/ready
+        services.AddHealthChecks().AddMongoDb(
+            sp => sp.GetRequiredService<MongoDbContext>().Client,
+            sp => sp.GetRequiredService<IOptions<MongoDbOptions>>().Value.DatabaseName,
+            name: "reviews-db",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["database", "mongodb", "ready"],
+            timeout: TimeSpan.FromSeconds(5));
         return services;
     }
 }

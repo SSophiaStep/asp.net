@@ -16,4 +16,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="StayHub.Reviews.Tests" />
   </ItemGroup>
+  <!-- Лаб. 07: health checks залежностей і стандартний gRPC Health Checking Protocol -->
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.MongoDb" Version="9.0.0" />
+  </ItemGroup>
+
 </Project>
