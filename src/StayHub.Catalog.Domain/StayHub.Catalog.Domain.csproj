@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Сутності Каталогу з бізнес-правилами та доменні винятки. Не залежить від EF Core. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="StayHub.Catalog.Dal" />
+    <InternalsVisibleTo Include="StayHub.Catalog.Tests" />
+  </ItemGroup>
+</Project>

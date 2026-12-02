@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- 15.* — найновіший патч 15-ї версії (з виправленнями безпеки) -->
+    <PackageReference Include="AutoMapper" Version="15.*" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StayHub.Bookings.Dal\StayHub.Bookings.Dal.csproj" />
+    <ProjectReference Include="..\StayHub.Bookings.Domain\StayHub.Bookings.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="StayHub.Bookings.Tests" />
+  </ItemGroup>
+
+</Project>

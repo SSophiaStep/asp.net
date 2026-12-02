@@ -9,6 +9,13 @@
    ===================================================================== */
 USE master;
 GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;   -- потрібно для фільтрованих індексів і обчислюваних колонок
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+GO
 IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'stayhub_booking_app')
     CREATE LOGIN stayhub_booking_app
         WITH PASSWORD = N'$(AppPassword)',

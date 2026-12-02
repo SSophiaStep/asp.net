@@ -1,5 +1,8 @@
-.env
-*.user
-.vs/
 bin/
 obj/
+.vs/
+.idea/
+*.user
+*.suo
+TestResults/
+.env

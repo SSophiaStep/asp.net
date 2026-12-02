@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Спільні моделі, константи й доменні винятки (бачать і DAL, і BLL) -->
+</Project>

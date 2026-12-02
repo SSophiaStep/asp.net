@@ -8,6 +8,13 @@
    ===================================================================== */
 USE StayHub_Catalog;
 GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;   -- потрібно для фільтрованих індексів і обчислюваних колонок
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+GO
 IF NOT EXISTS (SELECT 1 FROM dbo.SchemaVersions WHERE Version = N'V002')
 BEGIN
     BEGIN TRANSACTION;

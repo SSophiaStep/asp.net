@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <!-- Одна версія .NET для всього рішення (змінюється тут) -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- NU1603: якщо точної версії пакета немає, NuGet бере найближчу вищу — це не помилка -->
+    <NoWarn>$(NoWarn);NU1603;CS1591</NoWarn>
+  </PropertyGroup>
+</Project>
