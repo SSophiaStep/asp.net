@@ -28,8 +28,11 @@ public static class ServiceNames
 /// <summary>Спільна логіка: дедлайн на кожен виклик, NOT_FOUND → null, тривалість у логах.</summary>
 public abstract class ServiceClient(ILogger logger, string serviceName)
 {
-    /// <summary>gRPC-дедлайн: сервер теж бачить його й скасовує роботу, якщо клієнт уже не чекає.</summary>
-    public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(3);
+    /// <summary>
+    /// gRPC-дедлайн (Лаб. 07: узгоджено із загальним таймаутом політики сервісу): сервер теж бачить його
+    /// й скасовує роботу, якщо клієнт уже не чекає; gRPC-повтори вкладаються в цей самий дедлайн.
+    /// </summary>
+    public TimeSpan Deadline { get; } = Resilience.ServicePolicies.For(serviceName).Deadline;
 
     public string ServiceName => serviceName;
 

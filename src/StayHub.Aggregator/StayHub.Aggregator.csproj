@@ -4,6 +4,8 @@
        та повертає одну консолідовану відповідь (картка бронювання / огляд готелю). -->
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- RemoveAllResilienceHandlers позначено як experimental (EXTEXP0001) — свідоме використання, Лаб. 07 -->
+    <NoWarn>$(NoWarn);EXTEXP0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +15,9 @@
     <PackageReference Include="Google.Protobuf" Version="3.36.2" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
     <PackageReference Include="Aspire.StackExchange.Redis.DistributedCaching" Version="9.5.2" />
+    <!-- Лаб. 07: gRPC Health Checking Protocol (клієнт Health.HealthClient) і health check Redis -->
+    <PackageReference Include="Grpc.HealthCheck" Version="2.85.0" />
+    <PackageReference Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
   </ItemGroup>
 
   <!-- Ті самі .proto, що й у сервісах — генерується лише клієнтська частина -->
