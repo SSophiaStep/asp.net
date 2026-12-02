@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Grpc.Core;
 using StayHub.Aggregator.Clients;
 using StayHub.Aggregator.Models;
 
@@ -13,7 +14,7 @@ public sealed class UpstreamUnavailableException(string service, Exception inner
 }
 
 /// <summary>
-/// Aggregator Pattern. Незалежні виклики виконуються паралельно (Task.WhenAll, без .Result / WaitAll),
+/// Aggregator Pattern (з Лаб. 06 — поверх gRPC). Незалежні виклики виконуються паралельно (Task.WhenAll, без .Result / WaitAll),
 /// CancellationToken клієнта передається в усі вихідні запити. Недоступність необов'язкового сервісу
 /// не «валить» відповідь: дані, що вдалося отримати, повертаються разом із переліком Warnings.
 /// </summary>
@@ -44,15 +45,24 @@ public sealed class AggregationService(
         if (booking is null) return null;
         ctx.Ok(bookings.ServiceName);
 
-        // 2) HotelId кожного номера — з довідника номерів bookings-api (паралельно)
+        // 2) HotelId кожного номера — з довідника номерів bookings-api (один gRPC-виклик на всі номери)
         var roomIds = booking.Rooms.Select(r => r.RoomId).Distinct().ToList();
-        var roomTasks = roomIds.Select(id => SafeAsync(bookings, c => c.GetRoomAsync(id, ct), ctx, $"room {id}", ct)).ToList();
-        var rooms = (await Task.WhenAll(roomTasks)).OfType<RoomResponse>().ToDictionary(r => r.Id);
+        var roomList = await SafeAsync(bookings, c => c.GetRoomsAsync(roomIds, ct), ctx, $"rooms of booking {bookingId}", ct);
+        var rooms = (roomList ?? []).ToDictionary(r => r.Id);
 
         var hotelIds = rooms.Values.Select(r => r.HotelId).Distinct().ToList();
 
-        // 3) Для кожного готелю — паралельно: каталог, рейтинг, свіжі відгуки
-        var hotelCards = await Task.WhenAll(hotelIds.Select(id => BuildHotelCardAsync(id, ctx, ct)));
+        // 3) Паралельно (Task.WhenAll): усі готелі одним викликом catalog-api + рейтинг і відгуки кожного готелю
+        var hotelsTask = SafeAsync(catalog, c => c.GetHotelsAsync(hotelIds, ct), ctx, "hotels", ct);
+        var ratingTasks = hotelIds.ToDictionary(id => id,
+            id => SafeAsync(reviews, c => c.GetHotelRatingAsync(id, ct), ctx, $"rating of hotel {id}", ct));
+        var latestTasks = hotelIds.ToDictionary(id => id,
+            id => SafeAsync(reviews, c => c.GetLatestReviewsAsync(id, LatestReviewsCount, ct), ctx, $"reviews of hotel {id}", ct));
+        await Task.WhenAll(ratingTasks.Values.Cast<Task>().Concat(latestTasks.Values).Append(hotelsTask));
+
+        var catalogHotels = (await hotelsTask ?? []).ToDictionary(h => (long)h.Id);
+        var hotelCards = hotelIds.Select(id => ToCard(id, catalogHotels.GetValueOrDefault(id),
+            ratingTasks[id].Result, latestTasks[id].Result)).ToList();
 
         // 4) Узгодженість: готелі в картці мають належати саме цьому бронюванню
         var cards = new List<HotelCard>();
@@ -114,17 +124,6 @@ public sealed class AggregationService(
         return new HotelOverviewDto(card, hotel.RoomTypes ?? [], ctx.Warnings.ToList(), ctx.Sources);
     }
 
-    private async Task<HotelCard> BuildHotelCardAsync(long hotelId, AggregationContext ctx, CancellationToken ct)
-    {
-        var hotelTask = SafeAsync(catalog, c => c.GetHotelAsync(hotelId, ct), ctx, $"hotel {hotelId}", ct);
-        var ratingTask = SafeAsync(reviews, c => c.GetHotelRatingAsync(hotelId, ct), ctx, $"rating of hotel {hotelId}", ct);
-        var latestTask = SafeAsync(reviews, c => c.GetLatestReviewsAsync(hotelId, LatestReviewsCount, ct), ctx, $"reviews of hotel {hotelId}", ct);
-
-        await Task.WhenAll(hotelTask, ratingTask, latestTask);                  // паралельно
-
-        return ToCard(hotelId, await hotelTask, await ratingTask, await latestTask);
-    }
-
     private static HotelCard ToCard(long hotelId, HotelResponse? hotel, HotelRatingResponse? rating, ReviewsPageResponse? latest)
         => new(hotelId,
             hotel?.Name ?? $"Hotel #{hotelId}",
@@ -144,9 +143,18 @@ public sealed class AggregationService(
             ctx.Ok(client.ServiceName);
             return result;
         }
+        catch (RpcException ex) when (ex.StatusCode is StatusCode.Unavailable or StatusCode.DeadlineExceeded)
+        {
+            // сервіс зупинено / не відповів у межах дедлайну → часткова відповідь з попередженням
+            logger.LogWarning("{Service} is unavailable while loading {What}: gRPC {GrpcStatus} {Detail}",
+                client.ServiceName, what, ex.StatusCode, ex.Status.Detail);
+            ctx.Fail(client.ServiceName);
+            return null;
+        }
         catch (Exception ex) when (IsUpstreamFailure(ex, ct))
         {
-            logger.LogWarning(ex, "{Service} is unavailable while loading {What}: {Reason}", client.ServiceName, what, ex.Message);
+            // інші збої (Internal, відкритий circuit breaker, мережа) — теж не «валять» агрегацію
+            logger.LogWarning(ex, "{Service} failed while loading {What}: {Reason}", client.ServiceName, what, ex.Message);
             ctx.Fail(client.ServiceName);
             return null;
         }
@@ -154,7 +162,7 @@ public sealed class AggregationService(
 
     /// <summary>Мережеві помилки, таймаути, відкритий circuit breaker, 5xx — але не скасування самим клієнтом.</summary>
     private static bool IsUpstreamFailure(Exception ex, CancellationToken ct)
-        => !(ex is OperationCanceledException && ct.IsCancellationRequested);
+        => !ct.IsCancellationRequested || ex is not (OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled });
 
     /// <summary>Потокобезпечний збір стану джерел і попереджень (виклики йдуть паралельно).</summary>
     private sealed class AggregationContext

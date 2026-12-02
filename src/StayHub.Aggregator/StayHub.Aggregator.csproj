@@ -8,6 +8,18 @@
 
   <ItemGroup>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+    <!-- Лаб. 06: gRPC-клієнти (через HttpClientFactory) і кеш агрегованих відповідей у Redis -->
+    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="All" />
+    <PackageReference Include="Aspire.StackExchange.Redis.DistributedCaching" Version="9.5.2" />
+  </ItemGroup>
+
+  <!-- Ті самі .proto, що й у сервісах — генерується лише клієнтська частина -->
+  <ItemGroup>
+    <Protobuf Include="..\Services\Bookings\StayHub.Bookings.Api\Protos\bookings.proto" GrpcServices="Client" Link="Protos\bookings.proto" />
+    <Protobuf Include="..\Services\Catalog\StayHub.Catalog.Api\Protos\catalog.proto" GrpcServices="Client" Link="Protos\catalog.proto" />
+    <Protobuf Include="..\Services\Reviews\StayHub.Reviews.WebApi\Protos\reviews.proto" GrpcServices="Client" Link="Protos\reviews.proto" />
   </ItemGroup>
 
   <ItemGroup>

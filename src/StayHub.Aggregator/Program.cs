@@ -5,14 +5,36 @@ using Microsoft.Extensions.Http.Resilience;
 using Microsoft.OpenApi.Models;
 using StayHub.Aggregator.Clients;
 using StayHub.Aggregator.Services;
+using StayHub.Bookings.Grpc;
+using StayHub.Catalog.Grpc;
+using StayHub.Reviews.Grpc;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();                       // Serilog, OpenTelemetry, health, service discovery, CorrelationIdHandler
 
-// ---------- Typed HttpClients: адреса = логічне ім'я ресурсу в AppHost ("HTTPS, якщо є, інакше HTTP")
-builder.Services.AddHttpClient<BookingsClient>(c => c.BaseAddress = new($"https+http://{ServiceNames.Bookings}"));
-builder.Services.AddHttpClient<CatalogClient>(c => c.BaseAddress = new($"https+http://{ServiceNames.Catalog}"));
-builder.Services.AddHttpClient<ReviewsClient>(c => c.BaseAddress = new($"https+http://{ServiceNames.Reviews}"));
+// ---------- Лаб. 06: типізовані gRPC-клієнти. Адреса — логічне ім'я ресурсу AppHost і його endpoint "grpc"
+// (http://_grpc.catalog-api → service discovery). Клієнти створюються фабрикою HttpClient, тож resilience,
+// service discovery і CorrelationIdHandler зі ServiceDefaults діють і для gRPC; HTTP/2-з'єднання перевикористовується.
+builder.Services.AddGrpcClient<BookingsService.BookingsServiceClient>(o => o.Address = ServiceNames.Grpc(ServiceNames.Bookings));
+builder.Services.AddGrpcClient<CatalogService.CatalogServiceClient>(o => o.Address = ServiceNames.Grpc(ServiceNames.Catalog));
+builder.Services.AddGrpcClient<ReviewsService.ReviewsServiceClient>(o => o.Address = ServiceNames.Grpc(ServiceNames.Reviews));
+builder.Services.AddScoped<BookingsClient>();
+builder.Services.AddScoped<CatalogClient>();
+builder.Services.AddScoped<ReviewsClient>();
+
+// ---------- Лаб. 06: кеш агрегованих відповідей у Redis (ConnectionStrings:redis від AppHost)
+if (builder.Configuration.GetConnectionString("redis") is not null)
+    builder.AddRedisDistributedCache("redis", configureOptions: o =>
+    {
+        // кеш — не критична залежність: коротші таймаути, щоб недоступний Redis не гальмував запити
+        o.ConnectTimeout = 2000;
+        o.SyncTimeout = 1000;
+        o.AsyncTimeout = 1000;
+        o.AbortOnConnectFail = false;
+    });
+else
+    builder.Services.AddDistributedMemoryCache();                     // запуск без Aspire / тести
+builder.Services.AddSingleton<AggregateCache>();
 
 // Resilience зі ServiceDefaults, але з короткими таймаутами: недоступний сервіс має швидко
 // дати часткову відповідь, а не тримати клієнта 30 с (детально про resilience — Лаб. 07)
@@ -47,7 +69,7 @@ builder.Services.AddSwaggerGen(o =>
     {
         Title = "StayHub Aggregator",
         Version = "v1",
-        Description = "Aggregator Pattern (Лаб. 05): паралельне опитування bookings-api, catalog-api, reviews-api"
+        Description = "Aggregator Pattern: паралельні gRPC-виклики bookings-api, catalog-api, reviews-api (Лаб. 06), кеш у Redis"
     });
     var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
     if (File.Exists(xml)) o.IncludeXmlComments(xml);
