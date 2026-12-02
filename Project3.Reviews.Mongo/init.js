@@ -179,10 +179,14 @@ rdb.reviews.createIndex(
   { bookingId: 1 },
   { name: "ux_reviews_booking", unique: true, partialFilterExpression: { bookingId: { $exists: true } } }
 );
-// повнотекстовий пошук по заголовку й тексту
+// повнотекстовий пошук по заголовку й тексту.
+// language_override перенаправлено на неіснуюче поле: інакше MongoDB бере мову з поля
+// "language" документа, а "uk" не підтримується text-індексом.
+const txOld = rdb.reviews.getIndexes().find((i) => i.name === "tx_reviews_text");
+if (txOld && txOld.language_override !== "textSearchLanguage") rdb.reviews.dropIndex("tx_reviews_text");
 rdb.reviews.createIndex(
   { title: "text", text: "text" },
-  { name: "tx_reviews_text", default_language: "none", weights: { title: 3, text: 1 } }
+  { name: "tx_reviews_text", default_language: "none", language_override: "textSearchLanguage", weights: { title: 3, text: 1 } }
 );
 // «відгуки з фото» — розріджений індекс тільки по документах, де поле photos існує
 rdb.reviews.createIndex({ photos: 1 }, { name: "ix_reviews_photos", sparse: true });

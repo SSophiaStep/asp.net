@@ -5,6 +5,13 @@
    ===================================================================== */
 USE StayHub_Catalog;
 GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;   -- потрібно для фільтрованих індексів і обчислюваних колонок
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+GO
 SET NOCOUNT ON;
 GO
 
