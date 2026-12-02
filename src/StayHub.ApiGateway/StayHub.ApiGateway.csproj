@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- API Gateway (YARP): єдина точка входу клієнтів. Маршрути й кластери — в appsettings.json,
+       адреси кластерів — логічні імена ресурсів AppHost (service discovery). -->
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+    <PackageReference Include="Microsoft.Extensions.ServiceDiscovery.Yarp" Version="9.5.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>
