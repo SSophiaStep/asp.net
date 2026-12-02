@@ -178,7 +178,7 @@ RoomTypes N ── M Amenities  через RoomTypeAmenities (PK (RoomTypeId, Am
 | `ConflictException`, `DomainException` | 409 |
 | інше | 500 |
 
-Технічні деталі видно лише в Development. Кожен виняток логується **один раз** — в обробнику.
+Технічні деталі видно лише в Development. Кожен виняток логується **один раз** — в обробнику. Вбудований запис `ExceptionHandlerMiddleware` вимкнено в `Serilog:MinimumLevel:Override`, щоб уникнути дубля.
 
 **Serilog** (`Serilog.AspNetCore`):
 - структуровані властивості `CorrelationId` (заголовок `X-Correlation-ID`), `RequestPath`, `UserId`, `Service`;
