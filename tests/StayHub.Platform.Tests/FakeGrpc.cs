@@ -21,6 +21,9 @@ public sealed class FakeGrpcService : HttpMessageHandler
     private readonly Dictionary<string, Func<byte[], CancellationToken, Task<IMessage>>> _routes = new();
 
     public bool Down { get; set; }
+
+    /// <summary>Скільки найближчих викликів відповісти статусом UNAVAILABLE (тимчасовий збій для перевірки gRPC retry).</summary>
+    public int FailNextWithUnavailable { get; set; }
     public ConcurrentQueue<HttpRequestMessage> Requests { get; } = new();
     public ConcurrentQueue<Uri> SentTo { get; } = new();
 
@@ -40,7 +43,15 @@ public sealed class FakeGrpcService : HttpMessageHandler
     {
         Requests.Enqueue(request);
         SentTo.Enqueue(request.RequestUri!);
-        if (Down) throw new HttpRequestException("Connection refused (fake)");
+        if (Down)                                            // як зупинений сервіс: відмова на рівні TCP
+            throw new HttpRequestException("Connection refused (fake)",
+                new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
+
+        if (FailNextWithUnavailable > 0 && !request.RequestUri!.AbsolutePath.StartsWith("/grpc.health"))
+        {
+            FailNextWithUnavailable--;
+            return TrailersOnly(StatusCode.Unavailable, "temporarily unavailable (fake)");
+        }
 
         var body = await request.Content!.ReadAsByteArrayAsync(ct);
         var payload = body.Length >= 5 ? body[5..] : [];
@@ -102,7 +113,13 @@ public static class GrpcSample
         RoomTypes = { new Ct.RoomTypeReply { Id = 1, Name = "Standard Double", Capacity = 2, BasePrice = new() { Units = 1800, Nanos = 500_000_000 }, BedType = "Double" } }
     };
 
-    public static FakeGrpcService Bookings() => new FakeGrpcService()
+    public const string HealthCheck = "/grpc.health.v1.Health/Check";
+
+    /// <summary>Стандартний gRPC Health Checking Protocol: SERVING.</summary>
+    public static FakeGrpcService WithHealth(this FakeGrpcService fake) => fake.On<Grpc.Health.V1.HealthCheckRequest, Grpc.Health.V1.HealthCheckResponse>(
+        HealthCheck, _ => new Grpc.Health.V1.HealthCheckResponse { Status = Grpc.Health.V1.HealthCheckResponse.Types.ServingStatus.Serving });
+
+    public static FakeGrpcService Bookings() => new FakeGrpcService().WithHealth()
         .On<Bk.GetBookingRequest, Bk.BookingReply>(GetBooking, r =>
             r.Id == 1 ? Booking() : throw new RpcException(new Status(StatusCode.NotFound, $"Booking {r.Id} not found")))
         .On<Bk.GetRoomsByIdsRequest, Bk.RoomsReply>(GetRooms, r => new Bk.RoomsReply
@@ -112,12 +129,12 @@ public static class GrpcSample
         });
 
     public static FakeGrpcService Catalog(string name = "Готель «Буковина»",
-        Func<Ct.GetHotelsByIdsRequest, CancellationToken, Task<Ct.HotelsReply>>? hotels = null) => new FakeGrpcService()
+        Func<Ct.GetHotelsByIdsRequest, CancellationToken, Task<Ct.HotelsReply>>? hotels = null) => new FakeGrpcService().WithHealth()
         .On<Ct.GetHotelRequest, Ct.HotelReply>(GetHotel, r =>
             r.Id == 1 ? Hotel(name: name) : throw new RpcException(new Status(StatusCode.NotFound, $"Hotel {r.Id} not found")))
         .On(GetHotels, hotels ?? ((r, _) => Task.FromResult(new Ct.HotelsReply { Hotels = { r.Ids.Where(id => id == 1).Select(id => Hotel(id, name)) } })));
 
-    public static FakeGrpcService Reviews(Func<Task>? beforeEachCall = null) => new FakeGrpcService()
+    public static FakeGrpcService Reviews(Func<Task>? beforeEachCall = null) => new FakeGrpcService().WithHealth()
         .On<Rv.HotelRequest, Rv.HotelRatingReply>(GetRating, async (r, _) =>
         {
             if (beforeEachCall is not null) await beforeEachCall();

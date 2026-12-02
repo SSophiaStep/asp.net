@@ -20,6 +20,7 @@ public class ApplicationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddMetrics();                                            // IMeterFactory для ReviewMetrics (Лаб. 07)
         services.AddApplication(new ConfigurationBuilder().Build());
         var repo = new InMemoryReviewRepository();
         services.AddSingleton<IReviewRepository>(repo);

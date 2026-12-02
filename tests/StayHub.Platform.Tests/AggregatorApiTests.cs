@@ -33,6 +33,10 @@ public class AggregatorApiTests
                 s.AddGrpcClient<Bk.BookingsService.BookingsServiceClient>().ConfigurePrimaryHttpMessageHandler(() => bookings);
                 s.AddGrpcClient<Ct.CatalogService.CatalogServiceClient>().ConfigurePrimaryHttpMessageHandler(() => catalog);
                 s.AddGrpcClient<Rv.ReviewsService.ReviewsServiceClient>().ConfigurePrimaryHttpMessageHandler(() => reviews);
+                // Лаб. 07: health-клієнти (gRPC Health Checking Protocol) — до тих самих фейкових сервісів
+                s.AddGrpcClient<Grpc.Health.V1.Health.HealthClient>("health-bookings-api").ConfigurePrimaryHttpMessageHandler(() => bookings);
+                s.AddGrpcClient<Grpc.Health.V1.Health.HealthClient>("health-catalog-api").ConfigurePrimaryHttpMessageHandler(() => catalog);
+                s.AddGrpcClient<Grpc.Health.V1.Health.HealthClient>("health-reviews-api").ConfigurePrimaryHttpMessageHandler(() => reviews);
             });
         }
     }
@@ -106,11 +110,34 @@ public class AggregatorApiTests
     }
 
     [Fact]
-    public async Task Health_endpoints_from_ServiceDefaults_are_mapped()
+    public async Task Readiness_checks_all_grpc_dependencies_with_json_details()
     {
         using var factory = new Factory(GrpcSample.Bookings(), GrpcSample.Catalog(), GrpcSample.Reviews());
         var client = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+
+        var ready = await client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        var json = await ready.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Healthy", json.GetProperty("status").GetString());
+        var checks = json.GetProperty("checks").EnumerateArray().ToDictionary(c => c.GetProperty("name").GetString()!, c => c);
+        Assert.Equal(["bookings-api", "catalog-api", "reviews-api"], checks.Keys.Order().ToArray());
+        Assert.All(checks.Values, c => Assert.Contains("ready", c.GetProperty("tags").EnumerateArray().Select(t => t.GetString())));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/alive")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Noncritical_reviews_down_is_Degraded_but_critical_catalog_down_is_Unhealthy()
+    {
+        using var reviewsDown = new Factory(GrpcSample.Bookings(), GrpcSample.Catalog(), GrpcSample.Down());
+        var degraded = await reviewsDown.CreateClient().GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.OK, degraded.StatusCode);                       // Degraded → 200, трафік приймається
+        Assert.Equal("Degraded", (await degraded.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString());
+
+        using var catalogDown = new Factory(GrpcSample.Bookings(), GrpcSample.Down(), GrpcSample.Reviews());
+        var client = catalogDown.CreateClient();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);   // liveness — без залежностей
     }
 }
