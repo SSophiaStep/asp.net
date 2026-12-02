@@ -1,0 +1,64 @@
+using System.Reflection;
+using System.Text.Json.Serialization;
+using Microsoft.OpenApi.Models;
+using Serilog;
+using StayHub.Reviews.Application;
+using StayHub.Reviews.Infrastructure;
+using StayHub.Reviews.WebApi.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ---------- Serilog: структуровані логи (LoggingBehavior / ValidationBehavior / PerformanceBehavior пишуть сюди)
+builder.Host.UseSerilog((ctx, cfg) => cfg
+    .ReadFrom.Configuration(ctx.Configuration)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Service", "reviews-api")
+    .WriteTo.Console(outputTemplate:
+        "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {SourceContext}: {Message:lj}{NewLine}{Exception}"));
+
+// ---------- Кожен шар реєструє власні залежності
+builder.Services
+    .AddApplication(builder.Configuration)          // MediatR + Pipeline Behaviors, FluentValidation, AutoMapper
+    .AddInfrastructure(builder.Configuration);      // MongoDB: мапінг, контекст, репозиторії, індекси, сідінг, health
+
+builder.Services.AddControllers()
+    .AddJsonOptions(o => o.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    ctx.ProblemDetails.Instance ??= $"{ctx.HttpContext.Request.Method} {ctx.HttpContext.Request.Path}";
+    ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+});
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(o =>
+{
+    o.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "StayHub Reviews API",
+        Version = "v1",
+        Description = "Мікросервіс «Відгуки та обговорення» (Лаб. 04): Clean Architecture, CQRS + MediatR, " +
+                      "Pipeline Behaviors, Value Objects, MongoDB"
+    });
+    var xml = Path.Combine(AppContext.BaseDirectory, $"{Assembly.GetExecutingAssembly().GetName().Name}.xml");
+    if (File.Exists(xml)) o.IncludeXmlComments(xml);
+});
+
+var app = builder.Build();
+
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseSerilogRequestLogging();
+
+app.UseSwagger();
+app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Reviews API");
+
+app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
+app.MapHealthChecks("/health");
+app.MapControllers();
+
+app.Run();
+
+/// <summary>Потрібно для WebApplicationFactory у тестах.</summary>
+public partial class Program { }
