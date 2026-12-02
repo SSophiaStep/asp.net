@@ -15,9 +15,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj" />
-    <ProjectReference Include="..\..\src\StayHub.Bookings.Bll\StayHub.Bookings.Bll.csproj" />
-    <ProjectReference Include="..\..\src\StayHub.Bookings.Dal\StayHub.Bookings.Dal.csproj" />
+    <ProjectReference Include="..\..\src\Services\Bookings\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj" />
+    <ProjectReference Include="..\..\src\Services\Bookings\StayHub.Bookings.Bll\StayHub.Bookings.Bll.csproj" />
+    <ProjectReference Include="..\..\src\Services\Bookings\StayHub.Bookings.Dal\StayHub.Bookings.Dal.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- Api бачить лише BLL (Api → Bll → Dal) -->
     <ProjectReference Include="..\StayHub.Catalog.Bll\StayHub.Catalog.Bll.csproj" />
+    <!-- Лаб. 05: спільні налаштування платформи -->
+    <ProjectReference Include="..\..\..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>

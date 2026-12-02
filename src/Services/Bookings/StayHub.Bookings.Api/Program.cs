@@ -6,17 +6,13 @@ using StayHub.Bookings.Bll;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ---------- Лаб. 05: спільні налаштування платформи (Serilog, OpenTelemetry, health checks, service discovery)
+builder.AddServiceDefaults();
+
 // ---------- Конфігурація: рядок підключення з appsettings.json,
 // перевизначається змінною оточення ConnectionStrings__BookingDb (так його передає й Aspire)
 var connectionString = builder.Configuration.GetConnectionString("BookingDb")
     ?? throw new InvalidOperationException("Connection string 'BookingDb' is missing");
-
-// ---------- Логування: Serilog (налаштування в секції "Serilog" appsettings.json)
-builder.Host.UseSerilog((ctx, cfg) => cfg
-    .ReadFrom.Configuration(ctx.Configuration)
-    .Enrich.FromLogContext()
-    .WriteTo.Console(outputTemplate:
-        "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {SourceContext}: {Message:lj}{NewLine}{Exception}"));
 
 // ---------- DI: Unit of Work (Scoped) + сервіси BLL + AutoMapper
 builder.Services.AddBookingServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
@@ -44,12 +40,12 @@ builder.Services.AddSwaggerGen(o =>
 });
 
 var app = builder.Build();
+app.MapDefaultEndpoints();                          // CorrelationId middleware, /health, /alive
 
 // ---------- Розгортання БД зі скриптів Лаб. 01 (для порожнього SQL Server у контейнері Aspire)
 if (app.Configuration.GetValue<bool>("Database:InitializeOnStartup"))
     await BookingServicesRegistration.InitializeBookingDatabaseAsync(connectionString, app.Logger);
 
-app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();

@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Reviews.Application\StayHub.Reviews.Application.csproj" />
+    <!-- Лаб. 05: спільні налаштування платформи -->
+    <ProjectReference Include="..\..\..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
     <ProjectReference Include="..\StayHub.Reviews.Infrastructure\StayHub.Reviews.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

@@ -8,13 +8,8 @@ using StayHub.Reviews.WebApi.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ---------- Serilog: структуровані логи (LoggingBehavior / ValidationBehavior / PerformanceBehavior пишуть сюди)
-builder.Host.UseSerilog((ctx, cfg) => cfg
-    .ReadFrom.Configuration(ctx.Configuration)
-    .Enrich.FromLogContext()
-    .Enrich.WithProperty("Service", "reviews-api")
-    .WriteTo.Console(outputTemplate:
-        "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {SourceContext}: {Message:lj}{NewLine}{Exception}"));
+// ---------- Лаб. 05: спільні налаштування платформи (Serilog, OpenTelemetry, health checks, service discovery)
+builder.AddServiceDefaults();
 
 // ---------- Кожен шар реєструє власні залежності
 builder.Services
@@ -46,8 +41,8 @@ builder.Services.AddSwaggerGen(o =>
 });
 
 var app = builder.Build();
+app.MapDefaultEndpoints();                          // CorrelationId middleware, /health, /alive
 
-app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
@@ -56,7 +51,6 @@ app.UseSwagger();
 app.UseSwaggerUI(o => o.DocumentTitle = "StayHub Reviews API");
 
 app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
-app.MapHealthChecks("/health");
 app.MapControllers();
 
 app.Run();

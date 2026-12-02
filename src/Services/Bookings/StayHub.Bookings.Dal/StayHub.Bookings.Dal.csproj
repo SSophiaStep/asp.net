@@ -12,7 +12,7 @@
 
   <!-- SQL-скрипти бази з Лаб. 01 вбудовуються в збірку для DatabaseInitializer -->
   <ItemGroup>
-    <EmbeddedResource Include="..\..\db\00_create_database.sql;..\..\db\schema.sql;..\..\db\procedures.sql;..\..\db\seed.sql">
+    <EmbeddedResource Include="..\..\..\..\db\00_create_database.sql;..\..\..\..\db\schema.sql;..\..\..\..\db\procedures.sql;..\..\..\..\db\seed.sql">
       <LogicalName>StayHub.Bookings.Dal.Scripts.%(Filename)%(Extension)</LogicalName>
       <Link>Scripts\%(Filename)%(Extension)</Link>
     </EmbeddedResource>

@@ -11,10 +11,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\StayHub.Reviews.WebApi\StayHub.Reviews.WebApi.csproj" />
-    <ProjectReference Include="..\..\src\StayHub.Reviews.Infrastructure\StayHub.Reviews.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\StayHub.Reviews.Application\StayHub.Reviews.Application.csproj" />
-    <ProjectReference Include="..\..\src\StayHub.Reviews.Domain\StayHub.Reviews.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Services\Reviews\StayHub.Reviews.WebApi\StayHub.Reviews.WebApi.csproj" />
+    <ProjectReference Include="..\..\src\Services\Reviews\StayHub.Reviews.Infrastructure\StayHub.Reviews.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Services\Reviews\StayHub.Reviews.Application\StayHub.Reviews.Application.csproj" />
+    <ProjectReference Include="..\..\src\Services\Reviews\StayHub.Reviews.Domain\StayHub.Reviews.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

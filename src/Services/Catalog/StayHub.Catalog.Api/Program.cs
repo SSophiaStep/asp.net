@@ -1,28 +1,18 @@
 using System.Reflection;
 using Microsoft.OpenApi.Models;
 using Serilog;
-using Serilog.Events;
 using StayHub.Catalog.Api.Infrastructure;
 using StayHub.Catalog.Bll;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ---------- Лаб. 05: спільні налаштування платформи (Serilog, OpenTelemetry, health checks, service discovery)
+builder.AddServiceDefaults();
+
 // ---------- Рядок підключення: appsettings.json → ConnectionStrings:CatalogDb,
 // перевизначається змінною ConnectionStrings__CatalogDb (так його передає Aspire)
 var connectionString = builder.Configuration.GetConnectionString("CatalogDb")
     ?? throw new InvalidOperationException("Connection string 'CatalogDb' is missing");
-
-// ---------- Serilog: структуровані логи (властивості — ключі), sink: console + file.
-// SQL-команди EF Core логуються на рівні Information — видно, що eager = 1 запит, explicit = 2.
-builder.Host.UseSerilog((ctx, cfg) => cfg
-    .ReadFrom.Configuration(ctx.Configuration)
-    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Information)
-    .Enrich.FromLogContext()
-    .Enrich.WithProperty("Service", "catalog-api")
-    .WriteTo.Console(outputTemplate:
-        "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {RequestPath} {SourceContext}: {Message:lj}{NewLine}{Exception}")
-    .WriteTo.File("logs/catalog-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7,
-        outputTemplate: "{Timestamp:O} [{Level:u3}] {CorrelationId} {RequestPath} {SourceContext}: {Message:lj} {Properties:j}{NewLine}{Exception}"));
 
 // ---------- DI: DbContext + Unit of Work + сервіси (Scoped), AutoMapper, FluentValidation
 builder.Services.AddCatalogServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
@@ -50,6 +40,7 @@ builder.Services.AddSwaggerGen(o =>
 });
 
 var app = builder.Build();
+app.MapDefaultEndpoints();                          // CorrelationId middleware, /health, /alive
 
 // ---------- Міграції + програмний сідінг (ідемпотентні). Сідінг вимикається в production.
 if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
@@ -58,7 +49,6 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     await app.Services.MigrateAndSeedCatalogAsync(seed, app.Logger);
 }
 
-app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();

@@ -13,6 +13,8 @@
   <ItemGroup>
     <!-- Api бачить лише BLL (Api → Bll → Dal) -->
     <ProjectReference Include="..\StayHub.Bookings.Bll\StayHub.Bookings.Bll.csproj" />
+    <!-- Лаб. 05: спільні налаштування платформи -->
+    <ProjectReference Include="..\..\..\StayHub.ServiceDefaults\StayHub.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>

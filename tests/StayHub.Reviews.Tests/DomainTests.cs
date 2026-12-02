@@ -25,7 +25,7 @@ public class DomainTests
         Assert.Equal(new Author(1, "Олена Коваль", "ua"), new Author(1, "Олена Коваль", "UA"));
         Assert.NotEqual(new Author(1, "Олена", null), new Author(2, "Олена", null));
         Assert.True(new Rating(5) == new Rating(5));
-        Assert.Equal(new StayPeriod(new DateTime(2026, 11, 1), new DateTime(2026, 11, 5)).Nights, 4);
+        Assert.Equal(4, new StayPeriod(new DateTime(2026, 11, 1), new DateTime(2026, 11, 5)).Nights);
     }
 
     [Fact]

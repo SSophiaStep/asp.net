@@ -2,6 +2,8 @@
   <!-- Infrastructure (Persistence): реалізує інтерфейси Domain/Application через MongoDB Driver. -->
   <ItemGroup>
     <PackageReference Include="MongoDB.Driver" Version="3.*" />
+    <!-- Лаб. 05: spans MongoDB-команд для OpenTelemetry (ActivitySource "MongoDB.Driver.Core.Extensions.DiagnosticSources") -->
+    <PackageReference Include="MongoDB.Driver.Core.Extensions.DiagnosticSources" Version="2.1.0" />
     <PackageReference Include="MongoDB.Bson" Version="3.*" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />

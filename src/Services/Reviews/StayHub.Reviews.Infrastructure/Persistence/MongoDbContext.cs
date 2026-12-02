@@ -18,7 +18,12 @@ public sealed class MongoDbContext
     public MongoDbContext(IOptions<MongoDbOptions> options)
     {
         MongoMappings.Register();                       // до першого звернення до БД
-        Client = new MongoClient(options.Value.ConnectionString);
+        var settings = MongoClientSettings.FromConnectionString(options.Value.ConnectionString);
+        // Лаб. 05: кожна команда драйвера → span OpenTelemetry (видно в trace поруч із HTTP-запитом)
+        settings.ClusterConfigurator = cb => cb.Subscribe(
+            new MongoDB.Driver.Core.Extensions.DiagnosticSources.DiagnosticsActivityEventSubscriber(
+                new MongoDB.Driver.Core.Extensions.DiagnosticSources.InstrumentationOptions { CaptureCommandText = true }));
+        Client = new MongoClient(settings);
         Database = Client.GetDatabase(options.Value.DatabaseName);
     }
 
