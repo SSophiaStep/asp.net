@@ -1,244 +1,240 @@
-# StayHub.Bookings — мікросервіс «Бронювання»
-
-**Практичне заняття № 02.** ASP.NET. Тришарова архітектура на базі ADO.NET та Dapper.
-
-> **Гілка:** `lab-02`. Це вертикальний зріз (Vertical Slice) на базі Проєкту №1 з Лаб. 01 (`StayHub_Booking`). Шари: **DAL** (ADO.NET + Dapper, Generic Repository, Unit of Work) → **BLL** (сервіси, DTO, AutoMapper, доменні винятки) → **Web/API** (контролери, ProblemDetails, Swagger). Запуск через **.NET Aspire**.
+# StayHub — система бронювання готелів (мікросервіси на .NET)
 
 ## Лабораторні роботи в репозиторії
 
 | № | Тема | Гілка | Документація |
 |---|---|---|---|
 | 01 | Проєктування баз даних для мікросервісної архітектури (3 БД: Booking, Catalog, Reviews) | `lab-01` | [docs/lab-01/README.md](docs/lab-01/README.md) |
-| 02 | Тришарова архітектура на ADO.NET та Dapper + .NET Aspire | `lab-02` | цей файл (нижче) |
-
-## Зміст
-
-1. [Що потрібно для запуску](#1-що-потрібно-для-запуску)
-2. [Запуск через Aspire (одна команда)](#2-запуск-через-aspire-одна-команда)
-3. [Схема рішення](#3-схема-рішення)
-4. [DAL: репозиторії й Unit of Work](#4-dal-репозиторії-й-unit-of-work)
-5. [BLL: сервіси, DTO, валідація](#5-bll-сервіси-dto-валідація)
-6. [Web/API: ендпоінти й статуси](#6-webapi-ендпоінти-й-статуси)
-7. [Приклади запитів (curl)](#7-приклади-запитів-curl)
-8. [Тести](#8-тести)
-9. [Самоперевірка за методичкою](#9-самоперевірка-за-методичкою)
-10. [Git](#10-git)
+| 02 | Booking API: тришарова архітектура на ADO.NET та Dapper + .NET Aspire | `lab-02` | [docs/lab-02/README.md](docs/lab-02/README.md) |
+| 03 | **Catalog API: тришарова архітектура на EF Core (Code-First)** | `lab-03` | цей файл (нижче) |
 
 ---
 
-## 1. Що потрібно для запуску
+# Лаб. 03 — StayHub.Catalog: EF Core Code-First
 
-- .NET SDK 8.0 або новіший (`dotnet --list-sdks`);
-- Docker Desktop (запущений): Aspire піднімає в ньому SQL Server;
-- (необов'язково) Visual Studio 2022 17.10+ / Rider / VS Code з C# Dev Kit.
+**Практичне заняття № 03.** ASP.NET. Тришарова архітектура на базі Entity Framework Core.
 
-Окремо встановлювати workload Aspire не потрібно. AppHost використовує NuGet-SDK `Aspire.AppHost.Sdk`, і він завантажується автоматично під час `dotnet build`.
+Мікросервіс **«Каталог готелів»** побудовано на реляційній базі Проєкту №2 з Лаб. 01. Схему тепер генерують **міграції EF Core** з моделей і Fluent API.
 
-## 2. Запуск через Aspire (одна команда)
+Що в ньому є:
+- Async Generic Repository і три специфічні репозиторії: **eager**, **explicit** і **LINQ для M:N**;
+- Unit of Work;
+- DTO + AutoMapper;
+- Specification pattern (Ardalis.Specification);
+- пагінація, фільтрація й сортування на рівні SQL;
+- DataAnnotations + FluentValidation;
+- ProblemDetails;
+- Serilog.
 
-```powershell
-git clone https://github.com/SSophiaStep/asp.net.git
-cd asp.net
-git checkout lab-02
+## Зміст
 
-dotnet run --project src/StayHub.Bookings.AppHost
-```
+1. [Як запустити](#1-як-запустити)
+2. [Міграції](#2-міграції)
+3. [Схема рішення](#3-схема-рішення)
+4. [Модель і Fluent API](#4-модель-і-fluent-api)
+5. [DAL: репозиторії, Unit of Work, специфікації](#5-dal-репозиторії-unit-of-work-специфікації)
+6. [BLL, валідація, обробка помилок, логування](#6-bll-валідація-обробка-помилок-логування)
+7. [API й приклади запитів](#7-api-й-приклади-запитів)
+8. [Тести й самоперевірка](#8-тести-й-самоперевірка)
 
-Що відбувається:
+---
 
-1. Aspire запускає контейнер **SQL Server 2022** (ресурс `sql`, дані зберігаються у volume `stayhub-booking-sqldata`) і створює базу **`StayHub_Booking`** (ресурс `BookingDb`).
-2. Коли база готова (`WaitFor`), стартує **`booking-api`**. Рядок підключення `ConnectionStrings__BookingDb` Aspire передає автоматично: ім'я ресурсу збігається з іменем рядка підключення в API.
-3. API під час старту застосовує скрипти з Лаб. 01 (`db/00_create_database.sql → schema.sql → procedures.sql → seed.sql`). Вони ідемпотентні, тому повторний запуск безпечний.
-4. У консолі з'явиться посилання на **Aspire Dashboard**. Там `sql`, `BookingDb` і `booking-api` мають статус **Running**. Відкрийте URL `booking-api` і додайте `/swagger`.
+## 1. Як запустити
 
-**Варіант 1: існуюча база з Лаб. 01** (наприклад, контейнер з `docker compose` лаби 1 на `localhost:1433`):
-
-```powershell
-dotnet run --project src/StayHub.Bookings.AppHost -- --UseExistingDatabase=true
-```
-
-Рядок підключення береться з `src/StayHub.Bookings.AppHost/appsettings.json` → `ConnectionStrings:BookingDb`.
-
-**Без Aspire**, лише API проти існуючої бази:
+Потрібно: .NET SDK 8, Docker Desktop, інструмент `dotnet-ef`.
 
 ```powershell
-$env:ConnectionStrings__BookingDb = "Server=localhost,1433;Database=StayHub_Booking;User Id=sa;Password=StayHub_Dev_Passw0rd!;TrustServerCertificate=True"
-dotnet run --project src/StayHub.Bookings.Api      # http://localhost:5080/swagger
+dotnet tool install --global dotnet-ef --version 8.*      # один раз
+
+git checkout lab-03
+dotnet build
+dotnet run --project src/StayHub.Bookings.AppHost         # Aspire: SQL Server + booking-api + catalog-api
 ```
 
-Рядок підключення лежить в `appsettings.json` (`ConnectionStrings:BookingDb`) і перевизначається змінною оточення `ConnectionStrings__BookingDb`.
+У Aspire Dashboard з'являться ресурси `sql`, `BookingDb`, `CatalogDb`, `booking-api` і `catalog-api`. Відкрийте URL **catalog-api** і додайте `/swagger`.
+
+Під час старту `catalog-api` виконує `Database.MigrateAsync()`, а потім **програмний сідінг** (`DbInitializer`). Обидва кроки ідемпотентні.
+
+**Без Aspire** (SQL Server з `docker compose` Лаб. 01 на `localhost:1433`):
+
+```powershell
+docker compose up -d sqlserver
+dotnet run --project src/StayHub.Catalog.Api              # http://localhost:5090/swagger
+```
+
+**Конфігурація** (`src/StayHub.Catalog.Api/appsettings.json` або змінні оточення):
+
+| Ключ | Змінна оточення | За замовчуванням | Призначення |
+|---|---|---|---|
+| `ConnectionStrings:CatalogDb` | `ConnectionStrings__CatalogDb` | `localhost,1433 / StayHub_CatalogEf` | рядок підключення (Aspire передає автоматично) |
+| `Database:MigrateOnStartup` | `Database__MigrateOnStartup` | `true` | застосувати міграції під час старту |
+| `Database:Seed` | `Database__Seed` | `true` | програмний сідінг; у `Production` вимикається завжди |
+| `AutoMapper:LicenseKey` | `AutoMapper__LicenseKey` | порожньо | ключ Community-ліцензії AutoMapper 15+ |
+| `Serilog:MinimumLevel` | `Serilog__MinimumLevel__Default` | `Information` | рівні логування |
+
+## 2. Міграції
+
+Міграції лежать у `src/StayHub.Catalog.Dal/Migrations`, а згенерований SQL-скрипт — у `src/StayHub.Catalog.Dal/Migrations/Sql/InitialCreate.sql`.
+
+`DbContext` знаходиться в `StayHub.Catalog.Dal`, рядок підключення — у `StayHub.Catalog.Api`. Для `dotnet ef` є також `DesignTimeDbContextFactory`.
+
+```powershell
+# створити міграцію
+dotnet ef migrations add InitialCreate --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api
+
+# застосувати до бази (або просто запустити API — MigrateAsync під час старту)
+dotnet ef database update --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api
+
+# згенерувати SQL-скрипт для перегляду/ручного виконання (ідемпотентний)
+dotnet ef migrations script --idempotent --project src/StayHub.Catalog.Dal --startup-project src/StayHub.Catalog.Api `
+    -o src/StayHub.Catalog.Dal/Migrations/Sql/InitialCreate.sql
+```
+
+**Сідінг у двох режимах:**
+
+| Режим | Де | Що |
+|---|---|---|
+| модельний (статичний) | `AmenityConfiguration` → `HasData` | довідник 8 зручностей з фіксованими Id; потрапляє в міграцію |
+| програмний | `DbInitializer.SeedAsync` після `MigrateAsync()` | 12 готелів, деталі, типи номерів, номери, зв'язки зі зручностями. Перевіряє `Hotels.Any()`, тому повторний запуск не дублює дані. Порядок вставки дотримується FK (довідник → готелі → залежні записи) |
 
 ## 3. Схема рішення
 
 ```
-StayHub.Bookings.sln
-├── db/                              SQL-скрипти бази з Лаб. 01 (схема, 6 процедур, seed, тести)
+StayHub.sln
 ├── src/
-│   ├── StayHub.Bookings.Domain      моделі, константи статусів, коди помилок SQL, доменні винятки
-│   ├── StayHub.Bookings.Dal         IGenericRepository, репозиторії (ADO.NET, Dapper), UnitOfWork,
-│   │                                SqlExceptionTranslator, DatabaseInitializer
-│   ├── StayHub.Bookings.Bll         сервіси + інтерфейси, DTO, профіль AutoMapper, реєстрація DI
-│   ├── StayHub.Bookings.Api         контролери, DomainExceptionHandler (ProblemDetails), Serilog, Swagger
-│   └── StayHub.Bookings.AppHost     .NET Aspire: SQL Server + API
-└── tests/StayHub.Bookings.Tests     unit (BLL), API (WebApplicationFactory), integration (DAL/UoW)
+│   ├── StayHub.Catalog.Domain   сутності з бізнес-правилами (Hotel, HotelDetail, RoomType, Room, Amenity,
+│   │                            RoomTypeAmenity), доменні винятки — без залежності від EF Core
+│   ├── StayHub.Catalog.Dal      CatalogDbContext, IEntityTypeConfiguration<T>, Migrations, GenericRepository<T>,
+│   │                            HotelRepository (eager), RoomTypeRepository (explicit),
+│   │                            RoomTypeAmenityRepository (LINQ M:N), UnitOfWork, DbInitializer
+│   ├── StayHub.Catalog.Bll      сервіси, DTO, AutoMapper-профіль, валідатори FluentValidation, специфікації
+│   ├── StayHub.Catalog.Api      контролери, глобальний обробник ProblemDetails, Serilog, Swagger
+│   ├── StayHub.Bookings.*       мікросервіс Booking з Лаб. 02
+│   └── StayHub.Bookings.AppHost Aspire: SQL Server + booking-api + catalog-api
+└── tests/
+    ├── StayHub.Catalog.Tests    domain, repository/specification (InMemory), service, API (WebApplicationFactory)
+    └── StayHub.Bookings.Tests
 ```
 
+Залежності спрямовані в один бік: **Api → Bll → Dal → Domain**. Контролери не звертаються до `DbContext`, сервіси працюють з EF лише через репозиторії й Unit of Work.
+
+## 4. Модель і Fluent API
+
 ```
- HTTP ─▶ Api (Controllers) ──▶ Bll (Services, DTO, AutoMapper) ──▶ Dal (UnitOfWork ─▶ Repositories) ─▶ SQL Server
-              │                         │                                   │
-              └──────────── Domain (моделі, доменні винятки) ◀──────────────┘
+Hotels 1 ──── 1 HotelDetails          (PK = FK HotelId, CASCADE)
+Hotels 1 ──── N RoomTypes             (FK HotelId, RESTRICT; UNIQUE(HotelId, Name))
+RoomTypes 1 ── N Rooms                (FK RoomTypeId, RESTRICT; UNIQUE(RoomTypeId, RoomNumber))
+RoomTypes N ── M Amenities  через RoomTypeAmenities (PK (RoomTypeId, AmenityId) + AddedAt, IsComplimentary, ExtraCharge)
 ```
 
-Залежності спрямовані в один бік: **Api → Bll → Dal**. Domain підключають і Dal, і Bll. Контролер звертається лише до сервісу і ніколи до репозиторію. **SQL є тільки в DAL.**
+- Кожна сутність має окремий клас `IEntityTypeConfiguration<T>` у `Dal/Configurations`. Усі вони підключаються централізовано: `ApplyConfigurationsFromAssembly` в `OnModelCreating`.
+- Задано ключі, `HasMaxLength`, `decimal(18,2)` / `decimal(9,6)`, `datetime2(3)`, `time(0)`, `rowversion` (`IsRowVersion`) і `HasDefaultValueSql("SYSUTCDATETIME()")`.
+- **CHECK-обмеження:** `CK_RoomTypes_Price` (`BasePrice > 0`), `CK_Hotels_StarRating`, `CK_RoomTypeAmenities_Charge`, `CK_RoomTypes_BedType`, координати тощо.
+- **Унікальні індекси:** `Hotels.Slug`, `Amenities.Code`, `(HotelId, Name)`, `(RoomTypeId, RoomNumber)`.
+- **Індекси під запити:** `IX_Hotels_City_Stars`, `IX_RoomTypes_Price_Capacity`, `IX_RoomTypeAmenities_Amenity_AddedAt`, а також фільтрований `IX_Rooms_Active`.
+- **Бізнес-правила реалізовано методами сутностей, а не відкритими setter-ами** (як `CatalogItem` в eShop). Ціна передається в конструктор і змінюється лише через `RoomType.ChangePrice()` з перевіркою `> 0`. Інші методи: `Hotel.AddRoomType()` (унікальна назва), `RoomType.AddRoom()`, `RoomType.AddAmenity()` (правило «безкоштовна — без доплати») і `Room.Deactivate()`.
+- **M:N через явну проміжну сутність** `RoomTypeAmenity` з власними полями. Автоматичне M:N EF Core не дозволило б зберігати `AddedAt` та ціну зручності.
 
-## 4. DAL: репозиторії й Unit of Work
+## 5. DAL: репозиторії, Unit of Work, специфікації
 
-| Інтерфейс | Реалізація | Технологія | Що демонструє |
+| Репозиторій | Спосіб завантаження | Метод | SQL |
 |---|---|---|---|
-| `IGenericRepository<T>` | `BaseDapperRepository<T>` | Dapper | спільний CRUD (`GetById`, `GetAll`, `Add`, `Delete`) написано один раз; м'яке видалення для таблиць з `IsDeleted` |
-| `IGuestRepository` | `GuestRepository` | **чистий ADO.NET** | `SqlCommand`, типізовані `SqlParameter`, ручне читання `SqlDataReader`, `OUTPUT INSERTED`, оптимістична конкурентність (`RowVersion`), екранування `LIKE`. Свідомо **не** успадковує Generic Repository |
-| `IBookingRepository : IGenericRepository<Booking>` | `BookingRepository` | Dapper | **multi-mapping** Booking + BookingDetails + BookingRooms одним запитом; пагінація `COUNT(*) OVER()`; виклики процедур `usp_Booking_Create`, `usp_Booking_ChangeStatus`, `usp_Booking_SoftDelete`; `UPDLOCK` |
-| `IRoomRepository : IGenericRepository<Room>` | `RoomRepository` | Dapper | `WHERE Id IN @Ids`, пошук вільних номерів, `MERGE` (синхронізація копії Каталогу) |
-| `IPaymentRepository : IGenericRepository<Payment>` | `PaymentRepository` | Dapper | вставка з `OUTPUT INSERTED.Id`, агрегація суми, пошук за ключем ідемпотентності |
+| `GenericRepository<T>` | — | `GetByIdAsync`, `GetAllAsync`, `AddAsync`, `Update`, `Delete`, `SaveChangesAsync`, `ListAsync(spec)`, `CountAsync(spec)` | — |
+| `HotelRepository` | **Eager Loading** | `GetWithDetailsAsync`: `Include(Detail)`, `Include(RoomTypes).ThenInclude(Rooms)`, `…ThenInclude(RoomTypeAmenities).ThenInclude(Amenity)` | **1 запит** (JOIN, SingleQuery) |
+| `RoomTypeRepository` | **Explicit Loading** | `GetWithAmenitiesAsync`: тип номера, а потім `Entry().Collection(RoomTypeAmenities).Query().Include(Amenity).LoadAsync()` | **2 запити** |
+| `RoomTypeAmenityRepository` | **LINQ to Entities (M:N)** | `GetRecentlyAddedAsync(code, since)` фільтрує й сортує за `AddedAt` проміжної сутності; `GetUsageAsync` робить GROUP BY | 1 запит |
 
-**Захист від SQL-ін'єкцій.** Усі значення передаються **лише параметрами**, жодної конкатенації вхідних даних. Ім'я таблиці в `BaseDapperRepository<T>` — це константа з коду, а не вхідні дані.
+**Unit of Work** об'єднує всі репозиторії над **одним** `CatalogDbContext` (Scoped). Репозиторії лише змінюють стан у контексті, а `SaveChangesAsync()` викликається **один раз** наприкінці бізнес-операції, тож EF Core зберігає все в одній транзакції. `DbUpdateConcurrencyException` і порушення UNIQUE / FK / CHECK перетворюються на `ConflictException` (409).
 
-**Unit of Work** (`UnitOfWork`, Scoped). Відкриває **одне** з'єднання на HTTP-запит. Усі репозиторії отримують це з'єднання і функцію доступу до **поточної** транзакції (`Func<SqlTransaction?>`). `BeginTransactionAsync` / `CommitAsync` / `RollbackAsync` гарантують, що виконується або все, або нічого. `DisposeAsync` повертає з'єднання в пул.
+**Specification pattern** (`Ardalis.Specification`, папка `Bll/Specifications`):
+- `HotelsFilterSpec`: пошук, місто, мін. зірковість, мін. рейтинг, публікація; сортування `name|stars|rating|city|created` × `asc|desc`; `Skip/Take`;
+- `RoomTypesFilterSpec` — **друга специфікація з іншими критеріями** (ціна, місткість, `amenity` через `RoomTypeAmenities.Any(...)`, `Include(Hotel)`). Вона працює через **той самий** `GenericRepository.ListAsync(spec)` → `WithSpecification()` без змін у репозиторії.
+- `totalCount` рахує `CountAsync(spec)`, тобто ті самі критерії без сортування й пагінації (`SELECT COUNT(*)`).
 
-Якщо процедура з `XACT_ABORT ON` уже відкотила транзакцію на сервері, `RollbackAsync` це враховує (zombie-транзакція).
+**Пагінація, фільтрація, сортування виконуються в SQL:** `WHERE … ORDER BY … OFFSET @p ROWS FETCH NEXT @n ROWS ONLY` до `ToListAsync()`. Повні таблиці в пам'ять не завантажуються.
 
-**Рівень ізоляції й таймаути:**
+- Контракт запиту: `page` (з 1), `pageSize` (20 за замовчуванням, максимум 100), фільтри, `sortBy`, `sortDir`.
+- Контракт відповіді: `items`, `totalCount`, `page`, `pageSize`, `totalPages`, `hasNext`, `hasPrevious`.
+- Ті самі метадані дублюються в заголовках `X-Total-Count`, `X-Page`, `X-Page-Size`, `X-Total-Pages`.
 
-| Параметр | Значення | Чому |
-|---|---|---|
-| Ізоляція транзакцій UoW | `READ COMMITTED` | у БД увімкнено `READ_COMMITTED_SNAPSHOT` (Лаб. 01), тому читачі не блокують записувачів |
-| Захист від гонок | точкові блокування `UPDLOCK` / `HOLDLOCK` (бронювання при оплаті, перевірка доступності номера в процедурі) | `SERIALIZABLE` для всієї транзакції дав би менше аномалій, але більше блокувань і ризик **deadlock**. Точкове блокування дає потрібну узгодженість лише там, де вона критична |
-| `CommandTimeout` | 30 с | довгі блокування не «підвішують» HTTP-запит |
+## 6. BLL, валідація, обробка помилок, логування
 
-**Помилки БД → доменні винятки** (`SqlExceptionTranslator`). Сирі SQL-повідомлення в API не потрапляють.
+**Сервіси:** `IHotelService`, `IRoomTypeService`, `IAmenityService`.
+- Правила самої сутності (ціна > 0, дубль назви, повторна деактивація) перевіряє **сутність** і кидає `DomainException`.
+- Правила, що потребують інших даних з БД (унікальність slug, номер кімнати в межах готелю, існування готелю чи зручності), перевіряє **сервіс**.
 
-| SQL | Виняток | HTTP |
-|---|---|---|
-| `THROW 50001/50006/50008` (не знайдено) | `NotFoundException` | 404 |
-| `THROW 50003/50004/50009/50011/50012/50013` (недопустимий перехід, номер зайнятий, переплата…) | `BusinessConflictException` | 409 |
-| `THROW 50005` (RowVersion) | `ConcurrencyException` | 409 |
-| `THROW 50002/50007/50010/50014` | `ValidationException` | 400 |
-| `2601`, `2627` (UNIQUE), `547` (FK/CHECK) | `BusinessConflictException` | 409 |
+**Валідація без дублювання правил:**
+- **DataAnnotations** на DTO для простих правил (`Required`, `StringLength`, `Range`). `[ApiController]` відхиляє такий запит до виклику дії.
+- **FluentValidation** (`Bll/Validators`) для складних правил: формат slug, ціна > 0 з точністю 2 знаки, допустимі `BedType` і поля сортування, координати разом, `MaxPrice ≥ MinPrice`, правило доплати.
+- Валідатори зареєстровано через `AddValidatorsFromAssemblyContaining` і **викликано явно** в контролерах. Застарілий `FluentValidation.AspNetCore` не використовується.
+- Обидва рівні повертають **400 `ValidationProblemDetails`** з переліком помилок по полях.
 
-## 5. BLL: сервіси, DTO, валідація
+**ProblemDetails:** один глобальний `CatalogExceptionHandler` (`IExceptionHandler` + `AddProblemDetails`).
 
-| Сервіс | Операції |
+| Виняток | HTTP |
 |---|---|
-| `IGuestService` | пошук з пагінацією, CRUD, оновлення з `RowVersion` |
-| `IRoomService` | список, вільні номери на період, upsert копії з Каталогу, деактивація |
-| `IBookingService` | список/деталі/історія, **створення (транзакція)**, підтвердження, скасування, заселення, виселення, м'яке видалення |
-| `IPaymentService` | **оплата (транзакція)** з ідемпотентністю |
+| `EntityNotFoundException` | 404 |
+| `ValidationException` | 400 |
+| `ConflictException`, `DomainException` | 409 |
+| інше | 500 |
 
-**Транзакційні бізнес-операції (≥ 2 репозиторії в одній транзакції):**
+Технічні деталі видно лише в Development. Кожен виняток логується **один раз** — в обробнику.
 
-1. **`BookingService.CreateAsync`:** `Guests` (ADO.NET) знаходить або **створює** гостя, далі `Rooms` перевіряє номери, далі `Bookings.AddAsync` → `usp_Booking_Create` (**знімок** назви й ціни номера в `BookingRooms` за політикою дублювання Лаб. 01). Якщо номер зайнятий (`THROW 50009` у другому репозиторії), відкочується все, і новий гість **не** зберігається.
-2. **`PaymentService.PayAsync`:** `Bookings.GetForUpdateAsync` (UPDLOCK), далі `Payments.AddAsync`, далі за повної оплати `Bookings.ChangeStatusAsync(Paid)`. Помилка на третьому кроці відкочує вставлений платіж.
+**Serilog** (`Serilog.AspNetCore`):
+- структуровані властивості `CorrelationId` (заголовок `X-Correlation-ID`), `RequestPath`, `UserId`, `Service`;
+- sinks: **console** і **file** (`logs/catalog-*.log`, JSON-властивості);
+- рівні задаються в `appsettings.json` → `Serilog:MinimumLevel`;
+- SQL-команди EF Core (`Microsoft.EntityFrameworkCore.Database.Command`) пишуться на рівні `Information`, тому в лозі видно, що eager виконує 1 запит, а explicit — 2.
 
-**Валідація на двох рівнях:**
-
-- **модельна** (API): атрибути DataAnnotations на DTO та `IValidatableObject` для перевірок між полями (дати, `GuestId` або `Guest`). Некоректний запит отримує 400 ще до виклику сервісу;
-- **бізнесова** (BLL): правила, що потребують стану БД (гість існує, номер активний, місткість, допустимий перехід статусу, сума платежу ≤ боргу).
-
-**Конкурентність і повтори (C.4):**
-
-- **optimistic:** `RowVersion` повертається в DTO. Для `PUT /api/guests/{id}` його передають у тілі, для змін статусу бронювання — у заголовку `If-Match`. Якщо запис уже змінили, повертається 409;
-- **pessimistic:** оплата блокує рядок бронювання (`UPDLOCK`), тож дві паралельні оплати не дадуть переплати;
-- **idempotency:** заголовок `Idempotency-Key` для `POST /api/bookings/{id}/payments` зберігається як `ExternalTransactionId` (UNIQUE). Повторний запит повертає 200 з існуючим платежем і нічого не списує вдруге.
-
-**AutoMapper:** профіль `BookingProfile` підключено централізовано (`AddBookingServices`), конфігурацію перевіряє тест `AssertConfigurationIsValid`. Ліцензійний ключ (AutoMapper 15+) задається в `AutoMapper:LicenseKey` або змінною `AutoMapper__LicenseKey`. Без нього застосунок працює, лише пише попередження в лог.
-
-**Логування:** Serilog. Кожен запис має `CorrelationId` (заголовок `X-Correlation-ID` або згенерований). Паролі, email і рядки підключення в лог не потрапляють.
-
-## 6. Web/API: ендпоінти й статуси
+## 7. API й приклади запитів
 
 | Метод і шлях | Опис | Статуси |
 |---|---|---|
-| `GET /api/guests?search=&page=&pageSize=` | пошук гостей | 200, 400 |
-| `GET /api/guests/{id}` | гість | 200, 404 |
-| `POST /api/guests` | створити | **201** + Location, 400, 409 |
-| `PUT /api/guests/{id}` | оновити (з `rowVersion`) | 200, 400, 404, 409 |
-| `DELETE /api/guests/{id}` | м'яке видалення | **204**, 404 |
-| `GET /api/rooms` | активні номери | 200 |
-| `GET /api/rooms/{id}` | номер | 200, 404 |
-| `GET /api/rooms/available?checkIn=&checkOut=&guests=` | вільні номери | 200, 400 |
-| `POST /api/rooms` | upsert копії номера з Каталогу | 201 / 200, 400 |
-| `DELETE /api/rooms/{id}` | деактивувати | 204, 404 |
-| `GET /api/bookings?guestId=&status=&checkInFrom=&checkInTo=&page=&pageSize=` | список | 200, 400 |
-| `GET /api/bookings/{id}` | бронювання + деталі + номери + оплачено | 200, **404** |
-| `GET /api/bookings/{id}/history` | історія статусів | 200, 404 |
-| `POST /api/bookings` | **створити (транзакція)** | **201** + Location, 400, 404, **409** |
-| `POST /api/bookings/{id}/confirm` | Pending → Confirmed | **204**, 404, **409** |
-| `POST /api/bookings/{id}/cancel` | → Cancelled (до оплати) | **204**, 404, 409 |
-| `POST /api/bookings/{id}/check-in` | Paid → CheckedIn | **204**, 404, 409 |
-| `POST /api/bookings/{id}/check-out` | CheckedIn → CheckedOut | **204**, 404, 409 |
-| `DELETE /api/bookings/{id}` | м'яке видалення (Cancelled/CheckedOut) | 204, 404, 409 |
-| `GET /api/bookings/{id}/payments` | платежі | 200, 404 |
-| `POST /api/bookings/{id}/payments` | **оплатити (транзакція)**, заголовок `Idempotency-Key` | **201**, 200 (повтор), 400, 404, 409 |
-
-- Атрибутна маршрутизація, `ActionResult<T>`, `201 + Location` через `CreatedAtAction`, `204 No Content` для дій без тіла (зміни статусу, DELETE).
-- `CancellationToken` передається з контролера в BLL і DAL. Усі виклики БД асинхронні, `.Result` і `.Wait()` ніде не використовуються.
-- Винятки перетворює на статуси **один** глобальний обробник `DomainExceptionHandler` (`IExceptionHandler` + `AddProblemDetails`). Відповідь має формат `application/problem+json` (RFC 9457) з полем `traceId`.
-- Swagger UI відкривається за адресою **`/swagger`**, а корінь сайту `/` переадресовує туди.
-
-## 7. Приклади запитів (curl)
-
-Замініть `API` на URL `booking-api` з Aspire Dashboard (без Aspire: `http://localhost:5080`).
+| `GET /api/hotels?page=&pageSize=&search=&city=&minStars=&minRating=&publishedOnly=&sortBy=&sortDir=` | список (специфікація 1) | 200, 400 |
+| `GET /api/hotels/{id}` | картка готелю (**eager**) | 200, 404 |
+| `POST /api/hotels` | створити | **201** + Location, 400, **409** (slug) |
+| `PUT /api/hotels/{id}` | оновити | 200, 400, 404, 409 |
+| `POST /api/hotels/{id}/publish` · `/unpublish` | публікація | **204**, 404 |
+| `DELETE /api/hotels/{id}` | видалити (без типів номерів) | 204, 404, 409 |
+| `GET /api/room-types?hotelId=&city=&minPrice=&maxPrice=&guests=&amenity=&sortBy=&sortDir=&page=&pageSize=` | пошук (специфікація 2) | 200, 400 |
+| `GET /api/room-types/{id}` | тип номера зі зручностями (**explicit**) | 200, 404 |
+| `POST /api/hotels/{hotelId}/room-types` | додати тип номера | 201, 400, 404, 409 |
+| `PUT /api/room-types/{id}/price` | **змінити ціну** | 200, 400, 404 |
+| `POST /api/room-types/{id}/amenities` · `DELETE …/amenities/{amenityId}` | M:N | 200 / 204, 400, 404, 409 |
+| `POST /api/room-types/{id}/rooms` | додати номер | 201, 404, 409 |
+| `POST /api/room-types/{id}/rooms/{roomId}/deactivate` · `/activate` | стан номера | 204, 404, 409 |
+| `GET /api/amenities` · `/usage` · `/{code}/recent-room-types?since=` | довідник, LINQ M:N | 200, 404 |
 
 ```bash
-API=http://localhost:5080
+API=http://localhost:5090      # або URL catalog-api з Aspire Dashboard
 
-# вільні номери на період
-curl "$API/api/rooms/available?checkIn=2027-03-01&checkOut=2027-03-04&guests=2"
+# пагінація: totalCount = кількість УСІХ записів, а не на сторінці
+curl -i "$API/api/hotels?page=2&pageSize=5"
 
-# створити бронювання для НОВОГО гостя (спецсимвол в імені — O'Brien)
-curl -i -X POST "$API/api/bookings" -H "Content-Type: application/json" -d '{
-  "guest": { "email": "sean.obrien@example.com", "fullName": "Sean O'\''Brien", "country": "IE" },
-  "checkInDate": "2027-03-01", "checkOutDate": "2027-03-04",
-  "roomIds": [302], "adultsCount": 2 }'
-# -> 201 Created, Location: /api/bookings/6
+# фільтрація й сортування
+curl "$API/api/hotels?minStars=4&sortBy=rating&sortDir=desc"
+curl "$API/api/room-types?city=Львів&maxPrice=3000&amenity=wifi&sortBy=price&sortDir=desc"
 
-# підтвердити й оплатити (повторіть оплату з тим самим ключем — 200, без другого списання)
-curl -i -X POST "$API/api/bookings/6/confirm"
-curl -i -X POST "$API/api/bookings/6/payments" -H "Content-Type: application/json" \
-     -H "Idempotency-Key: pay-6-001" -d '{ "amount": 7800, "method": "Card" }'
+# створення -> 201 + Location; повторно той самий slug -> 409
+curl -i -X POST "$API/api/hotels" -H "Content-Type: application/json" \
+     -d '{"name":"Kyiv Loft","slug":"kyiv-loft","city":"Київ","address":"вул. Саксаганського, 5","starRating":4}'
 
-# 409: повторне підтвердження вже оплаченого бронювання (ProblemDetails)
-curl -i -X POST "$API/api/bookings/1/confirm"
+# порожній Name -> 400 з помилками по полях (ValidationProblemDetails)
+curl -i -X POST "$API/api/hotels" -H "Content-Type: application/json" \
+     -d '{"name":"","slug":"Bad Slug","city":"Київ","address":"x","starRating":7}'
 
-# 409 + ВІДКАТ: новий гість + зайнятий номер 101 (BK-SEED-0001, 20–23.12.2026) — гостя не буде створено
-curl -i -X POST "$API/api/bookings" -H "Content-Type: application/json" -d '{
-  "guest": { "email": "rollback.demo@example.com", "fullName": "Rollback Demo" },
-  "checkInDate": "2026-12-21", "checkOutDate": "2026-12-22", "roomIds": [101] }'
-curl "$API/api/guests?search=rollback"          # -> порожньо: зміни першого репозиторію відкочено
+# неіснуючий Id -> 404 ProblemDetails
+curl -i "$API/api/hotels/999999"
 
-# 404: неіснуючий Id (а не 500)
-curl -i "$API/api/bookings/999999"
+# бізнес-операція: зміна ціни (інваріант > 0 у сутності)
+curl -i -X PUT "$API/api/room-types/2/price" -H "Content-Type: application/json" -d '{"newPrice":3100}'
 
-# 400: помилка валідації
-curl -i -X POST "$API/api/bookings" -H "Content-Type: application/json" -d '{ "guestId": 1, "roomIds": [] }'
+# eager (1 SQL) і explicit (2 SQL) — дивіться SQL у лозі консолі / logs/catalog-*.log
+curl "$API/api/hotels/1"
+curl "$API/api/room-types/1"
 ```
 
-Те саме є у файлі [`src/StayHub.Bookings.Api/StayHub.Bookings.Api.http`](src/StayHub.Bookings.Api/StayHub.Bookings.Api.http) для VS / Rider / VS Code.
-
-Приклад відповіді **409**:
-
-```json
-{
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
-  "title": "Business rule violation",
-  "status": 409,
-  "detail": "Invalid status transition: Paid -> Confirmed (booking 1)",
-  "instance": "POST /api/bookings/1/confirm",
-  "traceId": "0HN8..."
-}
-```
-
-## 8. Тести
+## 8. Тести й самоперевірка
 
 ```powershell
 dotnet test
@@ -246,41 +242,17 @@ dotnet test
 
 | Набір | Що перевіряє |
 |---|---|
-| `MappingTests` | `AssertConfigurationIsValid`, мапінг знімка номерів і `RowVersion` у base64 |
-| `BookingServiceTests` (unit, Moq) | **підтвердження неіснуючого бронювання → `NotFoundException`**; повторне підтвердження → `BusinessConflictException`; заселення неоплаченого; commit при успіху; **rollback гостя при помилці другого репозиторію**; невідомий номер; місткість; видалення активного бронювання |
-| `PaymentServiceTests` (unit, Moq) | повна оплата → `Paid` в одній транзакції; часткова; переплата; **помилка другого репозиторію відкочує платіж**; ідемпотентний повтор; оплата `Pending` |
-| `ApiTests` (WebApplicationFactory) | **404** і **409** у форматі `application/problem+json` з `traceId`; 400 до виклику сервісу; 201 + Location; доступність `swagger.json` |
-| `DatabaseIntegrationTests` | проти справжньої БД: відкат першого репозиторію при помилці другого; зайнятий номер не створює гостя; `O'Brien'; DROP TABLE…` зберігається як текст |
+| `DomainTests` | ціна > 0, дубль типу в готелі, правило доплати зручності, повторна деактивація, формат slug |
+| `RepositoryAndSpecificationTests` | **ідемпотентний сідінг**; `page=2&pageSize=5` дає `totalCount = 12`; фільтр + сортування; **друга специфікація** через той самий репозиторій; eager-граф; explicit завантажує лише запитане; LINQ M:N з `AddedAt`; `AssertConfigurationIsValid` |
+| `ServiceTests` | 409 на дубль slug; 404; зміна ціни одним `SaveChanges`; номер кімнати в готелі; дубль зручності |
+| `ApiTests` | метадані пагінації в тілі й заголовках; **400** з помилками по полях (DataAnnotations і FluentValidation); **201 + Location → 200 → 409**; **404** ProblemDetails; недопустиме поле сортування; фільтр типів номерів за зручністю й ціною; Swagger |
 
-Інтеграційні тести запускаються, лише якщо задано рядок підключення:
-
-```powershell
-$env:STAYHUB_TEST_DB = "Server=localhost,1433;Database=StayHub_Booking;User Id=sa;Password=StayHub_Dev_Passw0rd!;TrustServerCertificate=True"
-dotnet test
-```
-
-## 9. Самоперевірка за методичкою
-
-| Перевірка | Як | Очікуваний результат |
-|---|---|---|
-| Спецсимвол `O'Brien` | створити бронювання з `"fullName": "Sean O'Brien"` | 201, ім'я збережено без помилок SQL |
-| Помилка в другому репозиторії відкочує перший | новий гість + зайнятий номер 101 (див. curl вище) | 409, гостя в `/api/guests?search=` немає |
-| Підтвердити вже підтверджене | `POST /api/bookings/1/confirm` | **409** ProblemDetails |
-| Неіснуючий Id | `GET /api/bookings/999999` | **404**, а не 500 |
-| Aspire | `dotnet run --project src/StayHub.Bookings.AppHost` | у Dashboard `sql`, `BookingDb`, `booking-api` мають статус Running |
-| Swagger | `<url booking-api>/swagger` | усі ендпоінти з DTO і статусами |
-
-**Знімки екрана:**
-
-Aspire Dashboard — `sql`, `BookingDb`, `booking-api` у статусі Running:
-
-![Aspire Dashboard](docs/screenshots/aspire-dashboard.png)
-
-Swagger UI — перелік ендпоінтів:
-
-![Swagger](docs/screenshots/swagger.png)
-
-## 10. Git
-
-- `Main` — стабільна гілка; `lab-02` — інтеграційна гілка лабораторної.
-- Функціональність розроблялась у гілках `feature/lab-02-*` (dal, bll, api, aspire, tests). Вони злиті в `lab-02` merge-комітами (`--no-ff`), тому історія показує окремі завдання.
+| Перевірка з методички | Результат |
+|---|---|
+| eager — 1 SQL-запит, explicit — 2 | видно в лозі `Microsoft.EntityFrameworkCore.Database.Command` (`GET /api/hotels/1` і `GET /api/room-types/1`) |
+| POST з порожнім `Name` | 400 + `errors.Name` |
+| повторне створення з тим самим slug | 409 ProblemDetails |
+| неіснуючий Id | 404 ProblemDetails |
+| `page=2&pageSize=5` | `totalCount` = усі записи (12 після сідінгу) |
+| повторний запуск застосунку | seed не дублюється (`Hotels.Any()`) |
+| друга специфікація | `RoomTypesFilterSpec` працює через той самий `ListAsync(spec)` |

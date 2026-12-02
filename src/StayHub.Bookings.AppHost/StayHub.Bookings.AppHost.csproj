@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Bookings.Api\StayHub.Bookings.Api.csproj" />
+    <ProjectReference Include="..\StayHub.Catalog.Api\StayHub.Catalog.Api.csproj" />
   </ItemGroup>
 
 </Project>
