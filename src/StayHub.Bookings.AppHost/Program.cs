@@ -13,7 +13,7 @@
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var useExistingDatabase = builder.Configuration.GetValue<bool>("UseExistingDatabase");
+var useExistingDatabase = bool.TryParse(builder.Configuration["UseExistingDatabase"], out var useExisting) && useExisting;
 
 if (useExistingDatabase)
 {

@@ -50,8 +50,10 @@ public class BookingsController(IBookingService bookings, IPaymentService paymen
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
-    /// <summary>Підтвердити: Pending → Confirmed. Повторне підтвердження — 409.</summary>
-    /// <param name="ifMatch">Необов'язково: RowVersion з GET — захист від конкурентної зміни.</param>
+    /// <summary>
+    /// Підтвердити: Pending → Confirmed. Повторне підтвердження — 409.
+    /// Необов'язковий заголовок If-Match: RowVersion з GET — захист від конкурентної зміни.
+    /// </summary>
     [HttpPost("{id:long}/confirm")]
     [ProducesResponseType<BookingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
