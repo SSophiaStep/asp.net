@@ -1,0 +1,11 @@
+# Конфігурація стеку dev. Пароль адміністратора Keycloak НЕ зберігається відкрито:
+#   pulumi config set --secret keycloak:password <keycloak-admin-password з Aspire Dashboard → Parameters>
+#   pulumi config set --secret stayhub:testUserPassword <пароль тестових користувачів>
+config:
+  keycloak:url: http://localhost:8080
+  keycloak:clientId: admin-cli
+  keycloak:username: admin
+  keycloak:realm: master
+  stayhub:temporaryPasswords: "true"
+  stayhub:swaggerOrigins: http://localhost:5080;http://localhost:5090;http://localhost:5100;http://localhost:5110;http://localhost:5200
+encryptionsalt: v1:QM0BHXJ4rLQ=:v1:TpVYQdx81lOISLXS:1UdbWn8w9A+NUHI4dIclNYfGXLHrwg==

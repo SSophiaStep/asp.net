@@ -17,6 +17,7 @@
     <PackageReference Include="Aspire.Hosting.MongoDB" Version="9.5.2" />
     <PackageReference Include="Aspire.Hosting.Redis" Version="9.5.2" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="9.5.2" />
+    <PackageReference Include="Aspire.Hosting.Keycloak" Version="9.5.2-preview.1.25522.3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,6 +28,10 @@
     <!-- Нові компоненти платформи -->
     <ProjectReference Include="..\StayHub.Aggregator\StayHub.Aggregator.csproj" />
     <ProjectReference Include="..\StayHub.ApiGateway\StayHub.ApiGateway.csproj" />
+    <!-- Лаб. 09: автентифікація -->
+    <ProjectReference Include="..\StayHub.AuthService\StayHub.AuthService.csproj" />
+    <ProjectReference Include="..\StayHub.IdentityServer\StayHub.IdentityServer.csproj" />
+    <ProjectReference Include="..\Services\Payments\StayHub.Payments.Api\StayHub.Payments.Api.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Лаб. 09, Ч. 3: Infrastructure as Code — Pulumi (C#) описує Keycloak: realm DevRealmDrivers, resource servers
+       зі scopes, ролі за матрицею, permission policies, clients (factory), тестових користувачів, mapper permissions.
+       Запуск: pulumi preview / pulumi up / pulumi stack output / pulumi destroy (див. README). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>StayHub.Keycloak.Infra</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Pulumi" Version="3.121.0" />
+    <PackageReference Include="Pulumi.Keycloak" Version="6.15.0" />
+  </ItemGroup>
+
+</Project>

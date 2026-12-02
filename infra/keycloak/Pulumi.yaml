@@ -1,0 +1,3 @@
+name: stayhub-keycloak
+runtime: dotnet
+description: "Лаб. 09, Ч. 3 — Keycloak realm DevRealmDrivers для платформи StayHub (resource servers, ролі, permissions, clients, users)"
