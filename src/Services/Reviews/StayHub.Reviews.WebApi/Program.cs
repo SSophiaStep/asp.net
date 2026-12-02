@@ -1,3 +1,4 @@
+using StayHub.Messaging;
 using StayHub.Reviews.WebApi.Grpc;
 using StayHub.ServiceDefaults;
 using System.Reflection;
@@ -16,6 +17,11 @@ builder.AddServiceDefaults();
 // ---------- Лаб. 06: gRPC для внутрішніх викликів (окремий HTTP/2-endpoint) з interceptor логування
 builder.AddGrpcEndpoint();
 builder.Services.AddGrpc(o => o.Interceptors.Add<GrpcLoggingInterceptor>());
+
+// ---------- Лаб. 08: RabbitMQ + consumer подій Каталогу (черга reviews.catalog-sync, DLQ, повтори)
+builder.AddEventBus();
+builder.AddEventConsumer(CatalogTopology.ReviewsSync, routes => routes
+    .On<HotelRenamedEvent, StayHub.Reviews.Infrastructure.Messaging.HotelRenamedHandler>());
 builder.Services.AddGrpcHealthChecks(o => o.Services.Map("", r => r.Tags.Contains(Extensions.ReadyTag)));   // grpc.health.v1: SERVING ⇔ залежності "ready" здорові
 
 

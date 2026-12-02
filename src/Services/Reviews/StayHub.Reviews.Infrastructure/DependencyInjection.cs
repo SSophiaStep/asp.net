@@ -39,6 +39,8 @@ public static class DependencyInjection
         services.AddHostedService<IndexCreationService>();          // спочатку індекси
         services.AddHostedService<DataSeedingHostedService>();      // потім дані
 
+        services.AddScoped<Messaging.HotelRenamedHandler>();          // Лаб. 08: обробник події Каталогу
+
         // Лаб. 07: легка перевірка (ping) через той самий MongoClient; тег "ready" → /health/ready
         services.AddHealthChecks().AddMongoDb(
             sp => sp.GetRequiredService<MongoDbContext>().Client,

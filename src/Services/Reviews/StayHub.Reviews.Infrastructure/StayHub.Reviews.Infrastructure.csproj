@@ -7,10 +7,12 @@
     <PackageReference Include="MongoDB.Bson" Version="3.*" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="8.0.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />
-    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="8.0.20" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Reviews.Application\StayHub.Reviews.Application.csproj" />
+    <!-- Лаб. 08: інтеграційні події Каталогу -->
+    <ProjectReference Include="..\..\..\StayHub.Messaging\StayHub.Messaging.csproj" />
     <ProjectReference Include="..\StayHub.Reviews.Domain\StayHub.Reviews.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
