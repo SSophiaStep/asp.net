@@ -3,12 +3,14 @@
   <ItemGroup>
     <!-- 15.* — найновіший патч 15-ї версії (з виправленнями безпеки) -->
     <PackageReference Include="AutoMapper" Version="15.*" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\StayHub.Bookings.Dal\StayHub.Bookings.Dal.csproj" />
+    <!-- Лаб. 08: інтеграційні події Каталогу -->
+    <ProjectReference Include="..\..\..\StayHub.Messaging\StayHub.Messaging.csproj" />
     <ProjectReference Include="..\StayHub.Bookings.Domain\StayHub.Bookings.Domain.csproj" />
   </ItemGroup>
 

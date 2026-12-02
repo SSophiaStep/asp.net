@@ -1,3 +1,5 @@
+using StayHub.Bookings.Bll.Events;
+using StayHub.Messaging;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StayHub.Bookings.Api.Grpc;
 using StayHub.ServiceDefaults;
@@ -23,6 +25,12 @@ var connectionString = builder.Configuration.GetConnectionString("BookingDb")
 
 // ---------- DI: Unit of Work (Scoped) + сервіси BLL + AutoMapper
 builder.Services.AddBookingServices(connectionString, builder.Configuration["AutoMapper:LicenseKey"]);
+
+// ---------- Лаб. 08: RabbitMQ + consumer подій Каталогу (черга bookings.catalog-sync, DLQ, повтори)
+builder.AddEventBus();
+builder.AddEventConsumer(CatalogTopology.BookingsSync, routes => routes
+    .On<RoomTypePriceChangedEvent, RoomTypePriceChangedHandler>()
+    .On<HotelRenamedEvent, HotelRenamedHandler>());
 
 // ---------- Лаб. 07: health checks. Легкий запит SELECT 1, таймаут 5 с, тег "ready" → /health/ready
 builder.Services.AddHealthChecks()

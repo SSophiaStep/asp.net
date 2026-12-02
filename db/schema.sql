@@ -272,3 +272,17 @@ OUTER APPLY (SELECT COUNT(*) AS RoomsCount,
              FROM dbo.BookingRooms AS br WHERE br.BookingId = b.Id) AS r
 WHERE b.IsDeleted = 0;
 GO
+
+/* ---------------------------------------------------------------------
+   Лаб. 08: ProcessedEvents — журнал оброблених інтеграційних подій (ідемпотентність споживача).
+   EventId — PRIMARY KEY: повторна доставка тієї самої події дає порушення ключа (помилка 2627)
+   і обробка пропускається. Запис робиться в ОДНІЙ транзакції з оновленням копії даних (dbo.Rooms).
+   --------------------------------------------------------------------- */
+IF OBJECT_ID(N'dbo.ProcessedEvents', N'U') IS NULL
+CREATE TABLE dbo.ProcessedEvents (
+    EventId     UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ProcessedEvents PRIMARY KEY,
+    EventType   NVARCHAR(100)    NOT NULL,
+    OccurredAt  DATETIME2(3)     NOT NULL,
+    ProcessedAt DATETIME2(3)     NOT NULL CONSTRAINT DF_ProcessedEvents_ProcessedAt DEFAULT (SYSUTCDATETIME())
+);
+GO

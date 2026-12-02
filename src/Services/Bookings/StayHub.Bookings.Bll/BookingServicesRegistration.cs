@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using StayHub.Bookings.Bll.Abstractions;
+using StayHub.Bookings.Bll.Events;
+using StayHub.Bookings.Dal.Repositories;
 using StayHub.Bookings.Bll.Metrics;
 using StayHub.Bookings.Bll.Mapping;
 using StayHub.Bookings.Bll.Services;
@@ -20,6 +22,11 @@ public static class BookingServicesRegistration
         string? autoMapperLicenseKey)
     {
         services.AddScoped<IUnitOfWork>(_ => new UnitOfWork(connectionString));
+
+        // Лаб. 08: обробники подій Каталогу (scope повідомлення) і репозиторій синхронізації копій
+        services.AddSingleton(_ => new CatalogSyncRepository(connectionString));
+        services.AddScoped<RoomTypePriceChangedHandler>();
+        services.AddScoped<HotelRenamedHandler>();
 
         services.AddScoped<IGuestService, GuestService>();
         services.AddScoped<IRoomService, RoomService>();
