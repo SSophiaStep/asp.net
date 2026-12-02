@@ -108,6 +108,7 @@ public static class Extensions
                 .AddMeter("StayHub.Catalog.Cache", "StayHub.Aggregator.Cache")    // Лаб. 06: cache.hits / cache.misses
                 .AddMeter("StayHub.Bookings.Api", "StayHub.Catalog.Api",          // Лаб. 07: бізнес-метрики сервісів
                           "StayHub.Reviews.Api", "StayHub.Aggregator")
+                .AddMeter("StayHub.Messaging")                                    // Лаб. 08: messaging.messages.processed, messaging.dlq.depth
                 .AddMeter("Polly")                                                // Лаб. 07: resilience.polly.* (OnRetry, OnCircuitOpened…)
                 .AddMeter("StayHub.*")                                            // інші власні метрики платформи
                 .AddAspNetCoreInstrumentation()
@@ -116,6 +117,7 @@ public static class Extensions
             .WithTracing(t => t
                 .AddSource(builder.Environment.ApplicationName)                   // власні spans (Aggregator)
                 .AddSource("StayHub.*")                                           // spans бізнес-операцій сервісів
+                .AddSource("StayHub.Messaging")                                   // Лаб. 08: publish / process через RabbitMQ
                 .AddSource(MongoDbActivitySource)                                 // MongoDB (Reviews)
                 .AddSource("Yarp.ReverseProxy")                                   // проксування в Gateway
                 .AddAspNetCoreInstrumentation(o =>

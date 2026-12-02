@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Лаб. 08: спільна бібліотека подієвої взаємодії — integration events (контракти), RabbitMQ-публікатор,
+       базовий consumer (BackgroundService з ручним ack, повторами, DLQ, трасуванням), топологія брокера. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- Aspire-інтеграція для RabbitMQ.Client 7.x: IConnection (singleton) + health check -->
+    <PackageReference Include="Aspire.RabbitMQ.Client.v7" Version="9.5.2" />
+    <PackageReference Include="OpenTelemetry.Api" Version="1.15.0" />
+  </ItemGroup>
+
+</Project>
