@@ -1,0 +1,19 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bookings-api
+spec:
+  type: ClusterIP
+  selector:
+    app: bookings-api
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+  - name: https
+    port: 8443
+    targetPort: 8443
+  - name: grpc
+    port: 8000
+    targetPort: 8000

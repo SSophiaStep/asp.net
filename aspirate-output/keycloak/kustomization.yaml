@@ -1,0 +1,20 @@
+resources:
+- statefulset.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: keycloak-env
+  literals:
+    - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+    - KC_HEALTH_ENABLED=true
+    - OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889
+    - OTEL_SERVICE_NAME=keycloak
+
+
+secretGenerator:
+- name: keycloak-secrets
+  envs:
+  - .keycloak.secrets

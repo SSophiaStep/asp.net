@@ -1,0 +1,46 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bookings-api
+  labels:
+    app: bookings-api
+spec:
+  minReadySeconds: 60
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bookings-api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app: bookings-api
+    spec:
+      containers:
+      - name: bookings-api
+        image: bookings-api:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
+        - name: grpc
+          containerPort: 8000
+        livenessProbe:
+          httpGet: { path: /health/live, port: http }
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet: { path: /health/ready, port: http }
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 6
+        envFrom:
+        - configMapRef:
+            name: bookings-api-env
+        - secretRef:
+            name: bookings-api-secrets
+      terminationGracePeriodSeconds: 180

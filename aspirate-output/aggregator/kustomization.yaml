@@ -1,0 +1,32 @@
+resources:
+- deployment.yaml
+- service.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+- name: aggregator-env
+  literals:
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EXCEPTION_LOG_ATTRIBUTES=true
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_EMIT_EVENT_LOG_ATTRIBUTES=true
+    - OTEL_DOTNET_EXPERIMENTAL_OTLP_RETRY=in_memory
+    - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
+    - HTTP_PORTS=8080
+    - IdentityServer__Authority=http://identityserver:8080
+    - services__keycloak__http__0=http://keycloak:8080
+    - services__keycloak__management__0=keycloak:9000
+    - services__bookings-api__http__0=http://bookings-api:8080
+    - services__bookings-api__grpc__0=bookings-api:8000
+    - services__catalog-api__http__0=http://catalog-api:8080
+    - services__catalog-api__grpc__0=catalog-api:8001
+    - services__reviews-api__http__0=http://reviews-api:8080
+    - services__reviews-api__grpc__0=reviews-api:8002
+    - OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889
+    - OTEL_SERVICE_NAME=aggregator
+    - ASPNETCORE_URLS=http://+:8080;
+
+secretGenerator:
+- name: aggregator-secrets
+  envs:
+  - .aggregator.secrets

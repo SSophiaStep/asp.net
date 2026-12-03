@@ -10,3 +10,10 @@ TestResults/
 # Serilog file logs
 logs/
 *.log
+
+# Лаб. 10: aspirate — секрети й локальний стан не комітяться
+aspirate-output/**/.*.secrets
+aspirate-output/.parameters.secrets
+**/aspirate-state.json
+src/StayHub.AppHost/manifest.json
+ccr-ca.crt
