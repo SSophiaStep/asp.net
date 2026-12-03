@@ -95,6 +95,16 @@ builder.Services.AddSwaggerGen(o =>
 var app = builder.Build();
 app.MapDefaultEndpoints();                          // CorrelationId middleware, /health, /alive
 
+// ---------- Лаб. 10: режим --migrate-only — Kubernetes Job застосовує міграції один раз і завершується,
+// а репліки Deployment стартують з Database__MigrateOnStartup=false (без гонки міграцій між подами).
+if (args.Contains("--migrate-only"))
+{
+    var seedOnly = app.Configuration.GetValue("Database:Seed", true) && !app.Environment.IsProduction();
+    await app.Services.MigrateAndSeedCatalogAsync(seedOnly, app.Logger);
+    app.Logger.LogInformation("Catalog database migrated (seed: {Seed}); exiting (--migrate-only)", seedOnly);
+    return;
+}
+
 // ---------- Міграції + програмний сідінг (ідемпотентні). Сідінг вимикається в production.
 if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {

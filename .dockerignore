@@ -1,0 +1,17 @@
+# Контекст збірки Docker — корінь репозиторію: лише вихідний код, без артефактів і секретів
+**/bin/
+**/obj/
+**/logs/
+**/*.user
+**/.vs/
+**/.vscode/
+**/node_modules/
+.git/
+docs/
+tests/
+infra/
+k8s/
+aspirate-output/
+**/aspirate-state.json
+**/Dockerfile*
+**/*.md
