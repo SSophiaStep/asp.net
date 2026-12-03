@@ -1,0 +1,56 @@
+# Інфраструктура для ручного розгортання: SQL Server для catalog-api (демо: дані в emptyDir).
+# Пароль SA — з Secret sqlserver-secrets (створюється kubectl, не в репозиторії):
+#   kubectl create secret generic sqlserver-secrets --from-literal=MSSQL_SA_PASSWORD="$SQL_PASSWORD"
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sqlserver
+  labels: { app: sqlserver, part-of: stayhub }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: sqlserver }
+  template:
+    metadata:
+      labels: { app: sqlserver, part-of: stayhub }
+    spec:
+      containers:
+        - name: sqlserver
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 1433
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_PID
+              value: Developer
+          envFrom:
+            - secretRef:
+                name: sqlserver-secrets
+          readinessProbe:
+            tcpSocket: { port: 1433 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { memory: "1Gi", cpu: "250m" }
+            limits: { memory: "2Gi" }
+          volumeMounts:
+            - name: data
+              mountPath: /var/opt/mssql
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqlserver                  # DNS-ім'я: sqlserver,1433
+  labels: { app: sqlserver, part-of: stayhub }
+spec:
+  type: ClusterIP
+  selector:
+    app: sqlserver
+  ports:
+    - port: 1433
+      targetPort: 1433

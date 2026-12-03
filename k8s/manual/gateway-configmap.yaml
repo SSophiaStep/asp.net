@@ -1,0 +1,19 @@
+# Адреси сервісів для service discovery Gateway — той самий формат, що передавав Aspire (Лаб. 05):
+# services__catalog-api__http__0 → services:catalog-api:http:0. Значення — DNS-імена Kubernetes Services,
+# тому код Gateway не змінюється.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-config
+  labels: { app: gateway, part-of: stayhub }
+data:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  services__catalog-api__http__0: "http://catalog-api"
+  services__bookings-api__http__0: "http://bookings-api"
+  services__reviews-api__http__0: "http://reviews-api"
+  services__aggregator__http__0: "http://aggregator"
+  services__auth-service__http__0: "http://auth-service"
+  services__payments-api__http__0: "http://payments-api"
+  Jwt__Issuer: "stayhub-auth"
+  Jwt__Audience: "stayhub-api"
+  OTEL_SERVICE_NAME: "gateway"

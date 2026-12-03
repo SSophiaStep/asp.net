@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+  labels: { app: catalog-api, part-of: stayhub }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: catalog-api }
+  template:
+    metadata:
+      labels: { app: catalog-api, part-of: stayhub }
+    spec:
+      containers:
+        - name: catalog-api
+          image: catalog-api:v1
+          imagePullPolicy: IfNotPresent          # локальний образ Docker Desktop — без зовнішнього реєстру
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: catalog-config               # відкриті налаштування
+            - secretRef:
+                name: catalog-secrets              # ConnectionStrings__CatalogDb, Jwt__SecretKey
+          # Health checks з Лаб. 07 (зареєстровані в усіх середовищах):
+          startupProbe:                            # поки застосунок стартує — liveness не рахується
+            httpGet: { path: /health/live, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:                           # лише процес (тег live) — збій → перезапуск контейнера
+            httpGet: { path: /health/live, port: 8080 }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:                          # залежності (БД, тег ready) — збій → под виключається з Service
+            httpGet: { path: /health/ready, port: 8080 }
+            periodSeconds: 10
+            timeoutSeconds: 6
+            failureThreshold: 2
+          resources:
+            requests: { memory: "128Mi", cpu: "100m" }
+            limits: { memory: "512Mi" }

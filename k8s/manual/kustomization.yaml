@@ -1,0 +1,12 @@
+# kubectl apply -k k8s/manual  (Secrets створюються окремо: scripts/k8s-secrets.sh)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - sqlserver.yaml
+  - catalog-api-configmap.yaml
+  - catalog-db-migrate-job.yaml
+  - catalog-api-deployment.yaml
+  - catalog-api-service.yaml
+  - gateway-configmap.yaml
+  - gateway-deployment.yaml
+  - gateway-service.yaml

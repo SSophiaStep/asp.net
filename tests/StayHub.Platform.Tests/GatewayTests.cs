@@ -160,4 +160,13 @@ public sealed class GatewayTests : IAsyncLifetime
         Assert.Equal($"Bearer {token}", body.GetProperty("authorization").GetString());
         Assert.Equal(sub, body.GetProperty("userId").GetString());
     }
+
+    // ---------- Лаб. 10: /api/products — псевдонім каталогу (для перевірки в Kubernetes)
+    [Fact]
+    public async Task Products_alias_is_rewritten_to_hotels_of_catalog()
+    {
+        using var gateway = Gateway();
+        var body = await (await gateway.CreateClient().AsAdmin().GetAsync("/api/products/5?x=1")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("/api/hotels/5", body.GetProperty("path").GetString());
+    }
 }

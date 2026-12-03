@@ -1,0 +1,15 @@
+# Відкриті налаштування catalog-api → змінні оточення (envFrom). Подвійне підкреслення = двокрапка в конфігурації .NET.
+# Секрети (рядок підключення, ключ JWT) — у Secret catalog-secrets, НЕ тут.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-config
+  labels: { app: catalog-api, part-of: stayhub }
+data:
+  # Staging: демонстраційні дані сідуються (у Production сідінг вимкнено кодом)
+  ASPNETCORE_ENVIRONMENT: "Staging"
+  # Міграції виконує Job catalog-db-migrate один раз, а не кожна з реплік паралельно
+  Database__MigrateOnStartup: "false"
+  Jwt__Issuer: "stayhub-auth"
+  Jwt__Audience: "stayhub-api"
+  OTEL_SERVICE_NAME: "catalog-api"

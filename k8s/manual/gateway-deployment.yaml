@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { app: gateway, part-of: stayhub }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway, part-of: stayhub }
+    spec:
+      containers:
+        - name: gateway
+          image: gateway:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: gateway-config               # адреси сервісів (DNS) і відкриті налаштування
+            - secretRef:
+                name: gateway-secrets              # Jwt__SecretKey (Лаб. 09)
+          livenessProbe:
+            httpGet: { path: /health/live, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 8080 }
+            periodSeconds: 10
+          resources:
+            requests: { memory: "96Mi", cpu: "50m" }
+            limits: { memory: "256Mi" }

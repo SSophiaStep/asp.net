@@ -1,0 +1,24 @@
+# Міграції EF Core + сідінг — окремий Job (той самий образ, режим --migrate-only), щоб 2 репліки
+# не застосовували міграції одночасно. Перезапуск: kubectl delete job catalog-db-migrate && kubectl apply -f ...
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catalog-db-migrate
+  labels: { app: catalog-api, part-of: stayhub }
+spec:
+  backoffLimit: 6                  # SQL Server стартує ~20-30 с — повтори з експоненційною паузою
+  template:
+    metadata:
+      labels: { app: catalog-db-migrate, part-of: stayhub }
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: catalog-api:v1
+          imagePullPolicy: IfNotPresent
+          args: ["--migrate-only"]
+          envFrom:
+            - configMapRef:
+                name: catalog-config
+            - secretRef:
+                name: catalog-secrets
